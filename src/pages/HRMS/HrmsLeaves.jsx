@@ -19,6 +19,7 @@ import {
   downloadGatePass,
 } from "../../Utility/hrmsApi";
 import { getStatusBadge, formatDate, formatTime } from "../../Utility/hrmsUtils";
+import HrmsFileUploadButton from "../../components/HRMS/HrmsFileUploadButton";
 
 // ===================== HELPERS =====================
 
@@ -875,18 +876,28 @@ export default function HrmsLeaves() {
                 <label className="font-semibold text-gray-600">
                   Medical Certificate URL (Optional)
                 </label>
-                <input
-                  type="url"
-                  placeholder="https://... (medical certificate etc.)"
-                  value={leaveForm.medical_certificate_url}
-                  onChange={(e) =>
-                    setLeaveForm({
-                      ...leaveForm,
-                      medical_certificate_url: e.target.value,
-                    })
-                  }
-                  className="w-full p-2.5 border rounded-xl mt-1 focus:outline-orange-500"
-                />
+                <div className="flex items-center gap-2 mt-1">
+                  <input
+                    type="url"
+                    placeholder="https://... (medical certificate etc.)"
+                    value={leaveForm.medical_certificate_url}
+                    onChange={(e) =>
+                      setLeaveForm({
+                        ...leaveForm,
+                        medical_certificate_url: e.target.value,
+                      })
+                    }
+                    className="flex-1 p-2.5 border rounded-xl focus:outline-orange-500"
+                  />
+                  <HrmsFileUploadButton
+                    onUploaded={({ url }) =>
+                      setLeaveForm((prev) => ({
+                        ...prev,
+                        medical_certificate_url: url,
+                      }))
+                    }
+                  />
+                </div>
               </div>
 
               <div>

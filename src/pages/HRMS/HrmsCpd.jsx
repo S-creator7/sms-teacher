@@ -20,6 +20,7 @@ import {
   deleteCpd,
 } from "../../Utility/hrmsApi";
 import { getStatusBadge, formatDate } from "../../Utility/hrmsUtils";
+import HrmsFileUploadButton from "../../components/HRMS/HrmsFileUploadButton";
 
 // ---------- Backend enums ----------
 const CPD_MODES = [
@@ -214,24 +215,47 @@ export default function HrmsCpd() {
     setIsSubmitModalOpen(true);
   };
 
+  const getRecordStatus = (rec) =>
+    String(rec?.approval_status || rec?.status || "SUBMITTED").toUpperCase();
+
+  const toInputDate = (val) => {
+    if (!val) return "";
+    const match = String(val).match(/^\d{4}-\d{2}-\d{2}/);
+    return match ? match[0] : "";
+  };
+
   const openEditModal = (rec) => {
-    const status = String(
-      rec.approval_status || rec.status || ""
-    ).toUpperCase();
+    const status = getRecordStatus(rec);
     if (status !== "SUBMITTED") {
       toast.error("Locked: Only records in 'SUBMITTED' status can be modified.");
       return;
     }
 
+    const startDate = toInputDate(
+      rec.start_date || rec.activity_date || rec.training_date
+    );
+    const endDate =
+      toInputDate(rec.end_date || rec.activity_date || rec.training_date) ||
+      startDate;
+
     setEditingRecord(rec);
     setForm({
-      category_id: rec.category_id || "",
-      program_title: rec.program_title || rec.title || "",
+      category_id:
+        rec.category_id ??
+        rec.cpd_category_id ??
+        rec.category?.category_id ??
+        rec.category?.id ??
+        "",
+      program_title: rec.program_title || rec.activity_title || rec.title || "",
       organizing_body: rec.organizing_body || rec.organizer || "",
-      start_date: rec.start_date || rec.training_date?.split("T")[0] || "",
-      end_date: rec.end_date || rec.training_date?.split("T")[0] || "",
+      start_date: startDate,
+      end_date: endDate,
       hours_completed:
-        rec.hours_completed || rec.duration_hours || rec.hours || 0,
+        rec.hours_completed ??
+        rec.hours_claimed ??
+        rec.duration_hours ??
+        rec.hours ??
+        0,
       mode: rec.mode || "ONLINE",
       certificate_url: rec.certificate_url || "",
       learning_outcomes: rec.learning_outcomes || "",
@@ -496,9 +520,7 @@ const completed = Number(
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {records.map((rec, idx) => {
               const recId = rec.cpd_record_id || rec.id || idx;
-              const status = String(
-                rec.approval_status || rec.status || "SUBMITTED"
-              ).toUpperCase();
+              const status = getRecordStatus(rec);
               const isEditable = status === "SUBMITTED";
               const title =
                 rec.program_title || rec.activity_title || rec.title || "-";
@@ -770,15 +792,22 @@ const completed = Number(
                 <label className="font-semibold text-gray-700">
                   Certificate URL / Link
                 </label>
-                <input
-                  type="url"
-                  value={form.certificate_url}
-                  onChange={(e) =>
-                    setForm({ ...form, certificate_url: e.target.value })
-                  }
-                  className="w-full mt-1 p-2 border border-gray-200 rounded-xl"
-                  placeholder="https://..."
-                />
+                <div className="flex items-center gap-2 mt-1">
+                  <input
+                    type="url"
+                    value={form.certificate_url}
+                    onChange={(e) =>
+                      setForm({ ...form, certificate_url: e.target.value })
+                    }
+                    className="flex-1 p-2 border border-gray-200 rounded-xl"
+                    placeholder="https://..."
+                  />
+                  <HrmsFileUploadButton
+                    onUploaded={({ url }) =>
+                      setForm((prev) => ({ ...prev, certificate_url: url }))
+                    }
+                  />
+                </div>
               </div>
 
               <div>
