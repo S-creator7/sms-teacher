@@ -15,6 +15,14 @@ const leaveTypes = [
   { value: "emergency", label: "Emergency" },
 ];
 
+function getTodayLocalISO() {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export default function Leave() {
   const navigate = useNavigate();
   const [tab, setTab] = useState("request");
@@ -114,6 +122,15 @@ export default function Leave() {
   async function submitLeave(e) {
     e?.preventDefault?.();
     if (!hasForm) return;
+    const today = getTodayLocalISO();
+    if (form.start_date < today || form.end_date < today) {
+      toast.error("Past dates are not allowed. Please select today or a future date.");
+      return;
+    }
+    if (form.end_date < form.start_date) {
+      toast.error("End date cannot be earlier than start date.");
+      return;
+    }
     try {
       setSubmitting(true);
       await createEmployeeLeave(form);
@@ -212,9 +229,17 @@ export default function Leave() {
                   </label>
                   <input
                     type="date"
+                    min={getTodayLocalISO()}
                     className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
                     value={form.start_date}
-                    onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value }))}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setForm((f) => ({
+                        ...f,
+                        start_date: val,
+                        end_date: f.end_date && val && f.end_date < val ? val : f.end_date,
+                      }));
+                    }}
                   />
                 </div>
 
@@ -224,6 +249,11 @@ export default function Leave() {
                   </label>
                   <input
                     type="date"
+                    min={
+                      form.start_date && form.start_date >= getTodayLocalISO()
+                        ? form.start_date
+                        : getTodayLocalISO()
+                    }
                     className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
                     value={form.end_date}
                     onChange={(e) => setForm((f) => ({ ...f, end_date: e.target.value }))}

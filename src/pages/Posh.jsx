@@ -19,14 +19,18 @@ const statusOptions = [
 ];
 
 function StatusBadge({ status }) {
+  const normalized = String(status || "pending")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
   const map = {
     resolved: "bg-green-50 text-green-700",
     rejected: "bg-red-50 text-red-700",
     in_review: "bg-amber-50 text-amber-700",
     pending: "bg-gray-50 text-gray-700",
   };
-  const cls = map[status] || map.pending;
-  const label = statusOptions.find((s) => s.value === status)?.label || "Pending";
+  const cls = map[normalized] || map.pending;
+  const label = statusOptions.find((s) => s.value === normalized)?.label || "Pending";
   return <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${cls}`}>{label}</span>;
 }
 
@@ -42,6 +46,19 @@ export default function Posh() {
   const [complaints, setComplaints] = useState([]);
   const [loadingComplaints, setLoadingComplaints] = useState(false);
   const [filter, setFilter] = useState({ type: "", complaint_status: "" });
+  const filteredComplaints = useMemo(() => {
+    return (complaints || []).filter((c) => {
+      const cType = String(c.type || "").trim().toLowerCase();
+      const cStatus = String(c.complaint_status || c.status || "pending")
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, "_");
+      const matchType = !filter.type || cType === filter.type.toLowerCase();
+      const matchStatus =
+        !filter.complaint_status || cStatus === filter.complaint_status.toLowerCase();
+      return matchType && matchStatus;
+    });
+  }, [complaints, filter.type, filter.complaint_status]);
   const [members, setMembers] = useState([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
@@ -77,12 +94,14 @@ export default function Posh() {
     }
   }
 
-  async function loadComplaints() {
+  async function loadComplaints(activeFilter = filter) {
     try {
       setLoadingComplaints(true);
       const res = await getComplaints({
-        ...(filter.type ? { type: filter.type } : {}),
-        ...(filter.complaint_status ? { complaint_status: filter.complaint_status } : {}),
+        ...(activeFilter?.type ? { type: activeFilter.type } : {}),
+        ...(activeFilter?.complaint_status
+          ? { complaint_status: activeFilter.complaint_status }
+          : {}),
       });
       const list = res?.resources?.data ?? res?.data ?? [];
       setComplaints(Array.isArray(list) ? list : []);
@@ -330,8 +349,8 @@ export default function Posh() {
                 <div>
                   <h2 className="text-sm font-semibold text-gray-800">My Complaints</h2>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    {complaints.length > 0 
-                      ? `${complaints.length} complaints found` 
+                    {filteredComplaints.length > 0
+                      ? `${filteredComplaints.length} complaints found`
                       : "Your submitted complaints"}
                   </p>
                 </div>
@@ -339,7 +358,11 @@ export default function Posh() {
                   <select
                     className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
                     value={filter.type}
-                    onChange={(e) => setFilter((f) => ({ ...f, type: e.target.value }))}
+                    onChange={(e) => {
+                      const next = { ...filter, type: e.target.value };
+                      setFilter(next);
+                      loadComplaints(next);
+                    }}
                   >
                     <option value="">All Types</option>
                     {typeOptions.map((t) => (
@@ -349,15 +372,20 @@ export default function Posh() {
                   <select
                     className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
                     value={filter.complaint_status}
-                    onChange={(e) => setFilter((f) => ({ ...f, complaint_status: e.target.value }))}
+                    onChange={(e) => {
+                      const next = { ...filter, complaint_status: e.target.value };
+                      setFilter(next);
+                      loadComplaints(next);
+                    }}
                   >
                     <option value="">All Status</option>
                     {statusOptions.map((s) => (
                       <option key={s.value} value={s.value}>{s.label}</option>
                     ))}
                   </select>
-                  <button 
-                    onClick={loadComplaints} 
+                  <button
+                    type="button"
+                    onClick={() => loadComplaints(filter)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f86730] text-white text-sm font-medium hover:bg-[#e55a29] transition"
                   >
                     Apply
@@ -384,15 +412,15 @@ export default function Posh() {
                         <p className="mt-2">Loading complaints...</p>
                       </td>
                     </tr>
-                  ) : complaints?.length ? (
-                    complaints.map((c) => (
+                  ) : filteredComplaints?.length ? (
+                    filteredComplaints.map((c) => (
                       <tr key={c.complaint_id} className="border-b border-gray-50 hover:bg-gray-50/50 transition">
                         <td className="px-4 py-2.5">
                           <div className="font-medium text-gray-800">{c.title}</div>
                           <div className="text-xs text-gray-500">{c.subject}</div>
                         </td>
                         <td className="px-4 py-2.5 capitalize text-gray-600">{c.type}</td>
-                        <td className="px-4 py-2.5"><StatusBadge status={c.complaint_status} /></td>
+                        <td className="px-4 py-2.5"><StatusBadge status={c.complaint_status || c.status} /></td>
                         <td className="px-4 py-2.5 text-gray-500">{c.created_at?.split(" ")[0] || c.created_at}</td>
                       </tr>
                     ))
