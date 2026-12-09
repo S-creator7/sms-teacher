@@ -24,6 +24,25 @@ function downloadFile(url, filename) {
     });
 }
 
+// Upload single file to HRMS storage (max 10 MB) -> returns { url, name, size, type }
+export async function uploadHrmsFile(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await axios.post(
+    `${API_ENDPOINT}/v1/teacher/hrms/upload-file`,
+    formData,
+    { headers: getAuthHeaders() }
+  );
+  const fileData =
+    res.data?.resources?.data?.file ||
+    res.data?.resources?.file ||
+    res.data?.data?.file;
+  if (!fileData?.url) {
+    throw new Error(res.data?.message || "File upload failed: no URL returned");
+  }
+  return fileData;
+}
+
 // ===================== 3.1 TEACHER DASHBOARD =====================
 
 export async function getHrmsDashboard() {
@@ -174,51 +193,31 @@ export async function getDocuments() {
   return res.data;
 }
 
-// Step 1 — upload raw file binary, get back a URL
-export async function uploadRawFile(file) {
-  const formData = new FormData();
-  formData.append("file", file);
-  const res = await axios.post(
-    `${API_ENDPOINT}/v1/teacher/chat/upload-file`,
-    formData,
-    {
-      headers: {
-        ...getAuthHeaders(),
-        "Content-Type": "multipart/form-data",
-      },
-    }
-  );
-  return res.data;
-}
-
-// Step 2 — save document metadata with the URL from step 1
-export async function uploadDocument(data) {
-  const payload = {
+function buildDocumentPayload(data) {
+  return {
     document_type: data.document_type,
     document_number: data.document_number || undefined,
     file_url: data.file_url,
     file_name: data.file_name || "document",
-    file_size_kb: data.file_size_kb || 0,
+    file_size_kb: Number(data.file_size_kb) || 0,
   };
+}
+
+export async function uploadDocument(data) {
+  const body = data instanceof FormData ? data : buildDocumentPayload(data);
   const res = await axios.post(
     `${API_ENDPOINT}/v1/teacher/hrms/documents`,
-    payload,
+    body,
     { headers: getAuthHeaders() }
   );
   return res.data;
 }
 
 export async function editDocument(id, data) {
-  const payload = {
-    document_type: data.document_type,
-    document_number: data.document_number || undefined,
-    file_url: data.file_url,
-    file_name: data.file_name || "document",
-    file_size_kb: data.file_size_kb || 0,
-  };
+  const body = data instanceof FormData ? data : buildDocumentPayload(data);
   const res = await axios.put(
     `${API_ENDPOINT}/v1/teacher/hrms/documents/${id}`,
-    payload,
+    body,
     { headers: getAuthHeaders() }
   );
   return res.data;
@@ -559,4 +558,44 @@ export async function getTransferHistory() {
     headers: getAuthHeaders(),
   });
   return res.data;
+}
+
+// ===================== 3.16 EXIT CERTIFICATES =====================
+
+export async function getExitCertificates() {
+  const res = await axios.get(
+    `${API_ENDPOINT}/v1/teacher/hrms/exit/my-certificates`,
+    { headers: getAuthHeaders() }
+  );
+  return res.data;
+}
+
+export async function downloadExitCertificate(typeOrUrl, filename) {
+  let url;
+  let defaultName = "Exit_Certificate.pdf";
+  if (typeOrUrl === "relieving" || typeOrUrl === "experience") {
+    url = `${API_ENDPOINT}/v1/teacher/hrms/exit/my-certificates?type=${typeOrUrl}&format=pdf`;
+    defaultName =
+      typeOrUrl === "relieving"
+        ? "Relieving_Letter.pdf"
+        : "Experience_Letter.pdf";
+  } else if (typeof typeOrUrl === "string") {
+    url = typeOrUrl.startsWith("http")
+      ? typeOrUrl
+      : `${API_ENDPOINT}${typeOrUrl.startsWith("/") ? "" : "/"}${typeOrUrl}`;
+    if (typeOrUrl.includes("type=relieving")) defaultName = "Relieving_Letter.pdf";
+    else if (typeOrUrl.includes("type=experience"))
+      defaultName = "Experience_Letter.pdf";
+  } else {
+    url = `${API_ENDPOINT}/v1/teacher/hrms/exit/my-certificates?type=relieving&format=pdf`;
+  }
+  return downloadFile(url, filename || defaultName);
+}
+
+export async function downloadRelievingLetter(customUrl) {
+  return downloadExitCertificate(customUrl || "relieving", "Relieving_Letter.pdf");
+}
+
+export async function downloadExperienceLetter(customUrl) {
+  return downloadExitCertificate(customUrl || "experience", "Experience_Letter.pdf");
 }

@@ -16,7 +16,6 @@ import {
   LuExternalLink,
   LuRefreshCw,
   LuShieldCheck,
-  LuUpload,
 } from "react-icons/lu";
 import {
   getProfile,
@@ -33,12 +32,14 @@ import {
   editNominee,
   deleteNominee,
   getDocuments,
-  uploadRawFile,
   uploadDocument,
   editDocument,
   deleteDocument,
 } from "../../Utility/hrmsApi";
 import { getStatusBadge, formatDate } from "../../Utility/hrmsUtils";
+import HrmsFileUploadButton, {
+  HRMS_IMAGE_EXTENSIONS,
+} from "../../components/HRMS/HrmsFileUploadButton";
 
 // ---------- Backend-exact editable fields ----------
 const EDITABLE_FIELDS = [
@@ -120,15 +121,6 @@ function cleanValue(v, fallback = "-") {
   return v;
 }
 
-function validateFile(file) {
-  const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
-  const ALLOWED = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
-  if (!file) return "No file selected";
-  if (file.size > MAX_SIZE) return "File size must be under 10 MB";
-  if (!ALLOWED.includes(file.type)) return "Only PDF, JPG, or PNG allowed";
-  return null;
-}
-
 function getFileMetaFromUrl(url) {
   if (!url || typeof url !== "string") return null;
   const lower = url.toLowerCase();
@@ -163,8 +155,6 @@ export default function HrmsProfile() {
     isOpen: false,
     isSubmitting: false,
   });
-
-  const [pickedFile, setPickedFile] = useState(null);
 
   const [deleteConfirm, setDeleteConfirm] = useState({
     type: null,
@@ -211,10 +201,6 @@ export default function HrmsProfile() {
   useEffect(() => {
     loadAll();
   }, []);
-
-  useEffect(() => {
-    if (!modalState.isOpen) setPickedFile(null);
-  }, [modalState.isOpen]);
 
   // ===================== DOWNLOAD SERVICE BOOK =====================
   const handleDownloadBook = async () => {
@@ -280,24 +266,12 @@ export default function HrmsProfile() {
   };
 
   // ===================== CRUD HANDLERS =====================
-  const uploadAndGetUrl = async (file) => {
-    const res = await uploadRawFile(file);
-    const url =
-      res?.resources?.file?.url ||
-      res?.resources?.data?.url ||
-      res?.data?.url ||
-      res?.file?.url ||
-      res?.url;
-    if (!url) throw new Error("File upload succeeded but no URL returned");
-    return url;
-  };
-
   const handleModalSubmit = async (e) => {
     e.preventDefault();
     const { type, data } = modalState;
 
-    if (type === "DOC_ADD" && !pickedFile) {
-      toast.error("Please select a file to upload");
+    if (type?.includes("DOC") && !cleanValue(data.file_url, null)) {
+      toast.error("Please enter a valid file URL");
       return;
     }
 
@@ -383,40 +357,23 @@ export default function HrmsProfile() {
       }
 
       // ---------- DOCUMENTS ----------
-      else if (type === "DOC_ADD") {
-        const fileUrl = await uploadAndGetUrl(pickedFile);
-        await uploadDocument({
+      else if (type === "DOC_ADD" || type === "DOC_EDIT") {
+        const payload = {
           document_type: data.document_type,
           document_number:
             cleanValue(data.document_number, null) || undefined,
-          file_url: fileUrl,
-          file_name: pickedFile.name,
-          file_size_kb: Math.round(pickedFile.size / 1024),
-        });
-        toast.success("Document uploaded successfully");
-        setPickedFile(null);
-      } else if (type === "DOC_EDIT") {
-        let finalUrl = data.file_url;
-        let finalFileName = data.file_name || "document";
-        let finalSizeKb = data.file_size_kb || 0;
+          file_url: cleanValue(data.file_url, ""),
+          file_name: cleanValue(data.file_name, null) || "document",
+          file_size_kb: Number(data.file_size_kb) || 0,
+        };
 
-        if (pickedFile) {
-          finalUrl = await uploadAndGetUrl(pickedFile);
-          finalFileName = pickedFile.name;
-          finalSizeKb = Math.round(pickedFile.size / 1024);
+        if (type === "DOC_ADD") {
+          await uploadDocument(payload);
+          toast.success("Document uploaded successfully");
+        } else {
+          await editDocument(data.document_id || data.id, payload);
+          toast.success("Document updated");
         }
-
-        const docId = data.document_id || data.id;
-        await editDocument(docId, {
-          document_type: data.document_type,
-          document_number:
-            cleanValue(data.document_number, null) || undefined,
-          file_url: finalUrl,
-          file_name: finalFileName,
-          file_size_kb: finalSizeKb,
-        });
-        toast.success("Document updated");
-        setPickedFile(null);
       }
 
       setModalState({
@@ -1280,7 +1237,6 @@ export default function HrmsProfile() {
             </div>
             <button
               onClick={() => {
-                setPickedFile(null);
                 setModalState({
                   type: "DOC_ADD",
                   data: {
@@ -1393,15 +1349,14 @@ export default function HrmsProfile() {
                       <div className="flex items-center gap-1">
                         <button
                           onClick={() => {
-                            setPickedFile(null);
                             setModalState({
                               type: "DOC_EDIT",
                               data: {
                                 document_id: docId,
                                 document_type: doc.document_type,
                                 document_number: doc.document_number || "",
-                                file_url: fileUrl,
-                                file_name: fileName,
+                                file_url: fileUrl || "",
+                                file_name: fileName === "Document" ? "" : fileName,
                                 file_size_kb: doc.file_size_kb || 0,
                               },
                               isOpen: true,
@@ -1637,18 +1592,30 @@ export default function HrmsProfile() {
                   <label className="font-semibold text-gray-700">
                     Profile Picture URL
                   </label>
-                  <input
-                    type="url"
-                    value={profileForm.profile_picture_url || ""}
-                    onChange={(e) =>
-                      setProfileForm({
-                        ...profileForm,
-                        profile_picture_url: e.target.value,
-                      })
-                    }
-                    className="w-full mt-1 p-2 border border-gray-200 rounded-xl"
-                    placeholder="https://..."
-                  />
+                  <div className="flex items-center gap-2 mt-1">
+                    <input
+                      type="url"
+                      value={profileForm.profile_picture_url || ""}
+                      onChange={(e) =>
+                        setProfileForm({
+                          ...profileForm,
+                          profile_picture_url: e.target.value,
+                        })
+                      }
+                      className="flex-1 p-2 border border-gray-200 rounded-xl"
+                      placeholder="https://..."
+                    />
+                    <HrmsFileUploadButton
+                      accept={HRMS_IMAGE_EXTENSIONS.map((e) => `.${e}`).join(",")}
+                      allowedExtensions={HRMS_IMAGE_EXTENSIONS}
+                      onUploaded={({ url }) =>
+                        setProfileForm((prev) => ({
+                          ...prev,
+                          profile_picture_url: url,
+                        }))
+                      }
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1849,21 +1816,31 @@ export default function HrmsProfile() {
                     <label className="font-semibold text-gray-700">
                       Certificate URL
                     </label>
-                    <input
-                      type="url"
-                      value={modalState.data?.certificate_url || ""}
-                      onChange={(e) =>
-                        setModalState({
-                          ...modalState,
-                          data: {
-                            ...modalState.data,
-                            certificate_url: e.target.value,
-                          },
-                        })
-                      }
-                      className="w-full mt-1 p-2 border border-gray-200 rounded-xl"
-                      placeholder="https://..."
-                    />
+                    <div className="flex items-center gap-2 mt-1">
+                      <input
+                        type="url"
+                        value={modalState.data?.certificate_url || ""}
+                        onChange={(e) =>
+                          setModalState({
+                            ...modalState,
+                            data: {
+                              ...modalState.data,
+                              certificate_url: e.target.value,
+                            },
+                          })
+                        }
+                        className="flex-1 p-2 border border-gray-200 rounded-xl"
+                        placeholder="https://..."
+                      />
+                      <HrmsFileUploadButton
+                        onUploaded={({ url }) =>
+                          setModalState((prev) => ({
+                            ...prev,
+                            data: { ...prev.data, certificate_url: url },
+                          }))
+                        }
+                      />
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 p-3 bg-emerald-50/50 border border-emerald-200 rounded-xl">
@@ -2050,21 +2027,31 @@ export default function HrmsProfile() {
                     <label className="font-semibold text-gray-700">
                       Experience Letter URL
                     </label>
-                    <input
-                      type="url"
-                      value={modalState.data?.experience_letter_url || ""}
-                      onChange={(e) =>
-                        setModalState({
-                          ...modalState,
-                          data: {
-                            ...modalState.data,
-                            experience_letter_url: e.target.value,
-                          },
-                        })
-                      }
-                      className="w-full mt-1 p-2 border border-gray-200 rounded-xl"
-                      placeholder="https://..."
-                    />
+                    <div className="flex items-center gap-2 mt-1">
+                      <input
+                        type="url"
+                        value={modalState.data?.experience_letter_url || ""}
+                        onChange={(e) =>
+                          setModalState({
+                            ...modalState,
+                            data: {
+                              ...modalState.data,
+                              experience_letter_url: e.target.value,
+                            },
+                          })
+                        }
+                        className="flex-1 p-2 border border-gray-200 rounded-xl"
+                        placeholder="https://..."
+                      />
+                      <HrmsFileUploadButton
+                        onUploaded={({ url }) =>
+                          setModalState((prev) => ({
+                            ...prev,
+                            data: { ...prev.data, experience_letter_url: url },
+                          }))
+                        }
+                      />
+                    </div>
                   </div>
                 </>
               )}
@@ -2286,97 +2273,86 @@ export default function HrmsProfile() {
                     />
                   </div>
 
-                  {/* File Upload */}
                   <div>
                     <label className="font-semibold text-gray-700">
-                      Select File *{" "}
-                      {modalState.type === "DOC_EDIT" &&
-                        "(optional, keeps existing if empty)"}
+                      File URL *
                     </label>
+                    <div className="flex items-center gap-2 mt-1">
+                      <input
+                        required
+                        type="url"
+                        value={modalState.data?.file_url || ""}
+                        onChange={(e) =>
+                          setModalState({
+                            ...modalState,
+                            data: {
+                              ...modalState.data,
+                              file_url: e.target.value,
+                            },
+                          })
+                        }
+                        className="flex-1 p-2 border border-gray-200 rounded-xl"
+                        placeholder="https://..."
+                      />
+                      <HrmsFileUploadButton
+                        onUploaded={({ url, name, size }) =>
+                          setModalState((prev) => ({
+                            ...prev,
+                            data: {
+                              ...prev.data,
+                              file_url: url,
+                              file_name: name || prev.data?.file_name || "",
+                              file_size_kb: size
+                                ? Math.max(1, Math.round(size / 1024))
+                                : prev.data?.file_size_kb || 0,
+                            },
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
 
-                    <div className="mt-1">
-                      {pickedFile ? (
-                        <div className="flex items-center justify-between p-3 bg-emerald-50 border border-emerald-200 rounded-xl">
-                          <div className="flex items-center gap-3 min-w-0">
-                            {pickedFile.type.startsWith("image/") ? (
-                              <div className="w-12 h-12 rounded-lg bg-white border border-emerald-300 flex items-center justify-center shrink-0 overflow-hidden">
-                                <img
-                                  src={URL.createObjectURL(pickedFile)}
-                                  alt="preview"
-                                  className="w-full h-full object-cover"
-                                />
-                              </div>
-                            ) : (
-                              <div className="w-12 h-12 rounded-lg bg-white border border-emerald-300 flex items-center justify-center shrink-0">
-                                <LuFileText className="w-5 h-5 text-emerald-600" />
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-emerald-900 truncate">
-                                {pickedFile.name}
-                              </p>
-                              <p className="text-[10px] text-emerald-700">
-                                {Math.round(pickedFile.size / 1024)} KB &bull;
-                                Ready to upload
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setPickedFile(null)}
-                            className="p-1.5 hover:bg-emerald-100 rounded-lg text-emerald-700 shrink-0"
-                            title="Remove file"
-                          >
-                            <LuX className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ) : modalState.type === "DOC_EDIT" &&
-                        modalState.data?.file_url ? (
-                        <div className="flex items-center justify-between p-3 bg-gray-50 border border-gray-200 rounded-xl">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <LuFileText className="w-5 h-5 text-gray-500 shrink-0" />
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-gray-800 truncate">
-                                {modalState.data.file_name || "Current file"}
-                              </p>
-                              <p className="text-[10px] text-gray-500">
-                                Current file — select new to replace
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <label className="flex flex-col items-center justify-center gap-2 p-6 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50 hover:bg-gray-100 hover:border-orange-400 cursor-pointer transition">
-                          <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
-                            <LuUpload className="w-5 h-5" />
-                          </div>
-                          <div className="text-center">
-                            <p className="text-xs font-bold text-gray-700">
-                              Click to select a file
-                            </p>
-                            <p className="text-[10px] text-gray-500 mt-0.5">
-                              PDF, JPG, PNG &bull; Max 10 MB
-                            </p>
-                          </div>
-                          <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (!file) return;
-                              const error = validateFile(file);
-                              if (error) {
-                                toast.error(error);
-                                e.target.value = "";
-                                return;
-                              }
-                              setPickedFile(file);
-                              e.target.value = "";
-                            }}
-                          />
-                        </label>
-                      )}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-semibold text-gray-700">
+                        File Name
+                      </label>
+                      <input
+                        type="text"
+                        value={modalState.data?.file_name || ""}
+                        onChange={(e) =>
+                          setModalState({
+                            ...modalState,
+                            data: {
+                              ...modalState.data,
+                              file_name: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full mt-1 p-2 border border-gray-200 rounded-xl"
+                        placeholder="e.g. aadhaar_card.pdf"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-semibold text-gray-700">
+                        File Size (KB)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={modalState.data?.file_size_kb ?? 0}
+                        onChange={(e) =>
+                          setModalState({
+                            ...modalState,
+                            data: {
+                              ...modalState.data,
+                              file_size_kb: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full mt-1 p-2 border border-gray-200 rounded-xl"
+                        placeholder="0"
+                      />
                     </div>
                   </div>
                 </>

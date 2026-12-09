@@ -204,7 +204,7 @@ const TicketAnalytics = () => {
 
     if (loading) {
         return (
-            <div className="flex justify-center items-center min-h-[300px] bg-white rounded-xl">
+            <div className="flex justify-center items-center py-10 bg-white rounded-xl">
                 <div className="text-center">
                     <div className="w-10 h-10 border-4 border-[#f86730] border-t-transparent rounded-full animate-spin mx-auto"></div>
                     <p className="mt-3 text-sm text-gray-500">Loading analytics...</p>
@@ -232,7 +232,7 @@ const TicketAnalytics = () => {
     }
 
     return (
-        <div className="space-y-4 p-3 md:p-4 bg-[#F8FAFC] min-h-screen">
+        <div className="space-y-4 p-3 md:p-4 bg-[#F8FAFC] min-h-0">
             {/* Header */}
             <div className="flex items-center gap-3 mb-2">
                 <button

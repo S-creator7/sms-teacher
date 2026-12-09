@@ -315,14 +315,14 @@ export default function Dashboard() {
 
   return (
     // COMPACT CHANGE: Reduced padding from p-4 sm:p-6 to p-3 sm:p-4
-    <div className="p-3 sm:p-4 font-sans">
+    <div className="p-3 sm:p-4 font-sans min-w-0 min-h-0">
       {/* Profile Header */}
       {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
       {/* COMPACT CHANGE: Reduced padding from p-4 sm:p-6 to p-3 sm:p-4 */}
       {/* COMPACT CHANGE: Reduced margin-bottom from mb-6 to mb-4 */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 relative mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-2 sm:gap-3">
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 relative mb-4 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             {/* COMPACT CHANGE: Reduced avatar size from w-12 h-12 sm:w-14 sm:h-14 to w-10 h-10 sm:w-12 sm:h-12 */}
             <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden flex-shrink-0">
               {profile?.user_assets?.profile?.[0] ? (
@@ -333,21 +333,21 @@ export default function Dashboard() {
                 </svg>
               )}
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               {/* COMPACT CHANGE: Reduced font size from text-xl sm:text-2xl to text-lg sm:text-xl */}
               <h1 className="text-lg sm:text-xl font-bold text-gray-900 truncate">{greeting}, {profile?.first_name} {profile?.last_name}</h1>
               {/* COMPACT CHANGE: Reduced font size from text-sm sm:text-base to text-xs sm:text-sm */}
-              <p className="text-gray-600 text-xs sm:text-sm mt-0.5">Here's your overview for {todayLabel}</p>
+              <p className="text-gray-600 text-xs sm:text-sm mt-0.5 truncate">Here's your overview for {todayLabel}</p>
             </div>
           </div>
-          <div className="flex items-center justify-end gap-2 flex-wrap">
+          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto flex-shrink-0">
             {/* COMPACT CHANGE: Reduced padding from p-2 to p-1.5 */}
             {/* COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg */}
-            <div className="flex items-center gap-2 p-1.5 rounded-lg border border-gray-200 bg-white shadow-sm w-full sm:w-auto">
+            <div className="flex items-center gap-2 p-1.5 rounded-lg border border-gray-200 bg-white shadow-sm flex-1 sm:flex-initial min-w-0">
               {/* COMPACT CHANGE: Reduced font size */}
-              <div className="text-xs flex-1">
-                <div className="text-gray-700 font-semibold">In: <span className="font-normal">{todayAttendance?.in_time ? formatTime(todayAttendance.in_time) : '-'}</span></div>
-                <div className="text-gray-700 font-semibold">Out: <span className="font-normal">{isOutTimeValid ? formatTime(todayAttendance.out_time) : '-'}</span></div>
+              <div className="text-xs flex-1 min-w-0">
+                <div className="text-gray-700 font-semibold truncate">In: <span className="font-normal">{todayAttendance?.in_time ? formatTime(todayAttendance.in_time) : '-'}</span></div>
+                <div className="text-gray-700 font-semibold truncate">Out: <span className="font-normal">{isOutTimeValid ? formatTime(todayAttendance.out_time) : '-'}</span></div>
               </div>
               <button
                 type="button"
@@ -384,7 +384,7 @@ export default function Dashboard() {
             </div>
             {/* COMPACT CHANGE: Reduced padding from p-3 to p-2 */}
             {/* COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg */}
-            <button onClick={toggleNotifDrawer} className="relative p-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors duration-200">
+            <button onClick={toggleNotifDrawer} className="relative p-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors duration-200 flex-shrink-0">
               <svg className="w-5 h-5 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 01-6 0v-1m6 0H9" />
               </svg>
@@ -396,7 +396,7 @@ export default function Dashboard() {
         </div>
         {attError && (
           // COMPACT CHANGE: Reduced padding from p-3 to p-2
-          <div className="mt-2 p-2 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{attError}</div>
+          <div className="mt-2 p-2 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 break-words">{attError}</div>
         )}
       </div>
 
@@ -408,23 +408,23 @@ export default function Dashboard() {
             onClick={closeNotifDrawer}
           />
           <div className="relative w-full sm:max-w-md md:max-w-lg h-full bg-white border-l border-gray-200 transform transition-transform duration-300 ease-in-out translate-x-0">
-            <div className="h-full flex flex-col">
+            <div className="h-full flex flex-col min-w-0">
               {/* COMPACT CHANGE: Reduced padding from px-6 py-4 to px-4 py-3 */}
-              <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between bg-white">
+              <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 bg-white min-w-0">
                 {/* COMPACT CHANGE: Reduced font size from text-xl to text-lg */}
-                <div className="font-bold text-gray-900 text-lg">Notifications</div>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-gray-600 font-medium">Unread: {unreadCount}</span>
+                <div className="font-bold text-gray-900 text-lg truncate">Notifications</div>
+                <div className="flex items-center gap-3 flex-shrink-0">
+                  <span className="text-xs text-gray-600 font-medium whitespace-nowrap">Unread: {unreadCount}</span>
                   <button
-                type="button"
+                    type="button"
                     onClick={onMarkAllRead}
                     disabled={notifBulkBusy || unreadCount === 0}
-                    className="text-xs px-2.5 py-1 rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-50 font-medium transition-colors duration-200"
+                    className="text-xs px-2.5 py-1 rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-50 font-medium transition-colors duration-200 whitespace-nowrap"
                   >
                     Mark all read
                   </button>
                   <button
-                type="button"
+                    type="button"
                     onClick={closeNotifDrawer}
                     className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors duration-200"
                     aria-label="Close notifications"
@@ -435,7 +435,7 @@ export default function Dashboard() {
                   </button>
                 </div>
               </div>
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 overflow-y-auto min-w-0">
                 {(notifications || []).length === 0 ? (
                   <div className="p-4 text-xs text-gray-500 text-center font-medium">No notifications</div>
                 ) : (
@@ -445,33 +445,33 @@ export default function Dashboard() {
                     return (
                       // COMPACT CHANGE: Reduced padding from p-4 to p-3
                       <div key={n.notification_id} className={`p-3 ${n.is_read ? "bg-white" : "bg-blue-50"} hover:bg-gray-50 transition-colors duration-150 border-b border-gray-100 last:border-b-0`}>
-                        <div className="flex gap-3">
+                        <div className="flex gap-3 min-w-0">
                           <div className={`w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0 ${n.is_read ? "bg-gray-300" : "bg-blue-500"}`} />
                           <div className="min-w-0 flex-1">
                             <div
-                              className="flex items-start justify-between gap-3 cursor-pointer select-none"
+                              className="flex items-start justify-between gap-3 cursor-pointer select-none min-w-0"
                               onClick={() => setExpandedNotifId(expanded ? null : n.notification_id)}
                               role="button"
                               aria-expanded={expanded}
                             >
                               <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2 mb-1">
+                                <div className="flex items-center gap-2 mb-1 flex-wrap">
                                   {n.type_name && (
-                                    <span className="text-[10px] font-medium uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200">
+                                    <span className="text-[10px] font-medium uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200 truncate max-w-[160px]">
                                       {String(n.type_name).replaceAll('_', ' ')}
                                     </span>
                                   )}
-                                  <span className="text-[10px] text-gray-500 font-medium">{timeAgo(n.created_at)}</span>
+                                  <span className="text-[10px] text-gray-500 font-medium whitespace-nowrap">{timeAgo(n.created_at)}</span>
                                 </div>
                                 {/* COMPACT CHANGE: Reduced font size from text-base to text-sm */}
                                 <div className="font-semibold text-gray-900 text-sm truncate">{n.title || "Notification"}</div>
                                 {!expanded && (
-                                  <div className="text-xs text-gray-700 mt-0.5 line-clamp-1">
+                                  <div className="text-xs text-gray-700 mt-0.5 line-clamp-1 break-words">
                                     {fullMsg}
                                   </div>
                                 )}
                               </div>
-                              <div className={`mt-1 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}>
+                              <div className={`mt-1 flex-shrink-0 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}>
                                 <svg className="w-4 h-4 text-gray-500" viewBox="0 0 20 20" fill="currentColor">
                                   <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.24a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clipRule="evenodd" />
                                 </svg>
@@ -479,17 +479,17 @@ export default function Dashboard() {
                             </div>
                             {expanded && (
                               <div className="mt-2">
-                                <div className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap">{fullMsg}</div>
+                                <div className="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap break-words">{fullMsg}</div>
                                 <div className="mt-2 flex items-center justify-between gap-3">
                                   <button
-                type="button"
+                                    type="button"
                                     onClick={() => setExpandedNotifId(null)}
                                     className="text-xs font-semibold text-blue-600 hover:underline"
                                   >
                                     Collapse
                                   </button>
                                   <button
-                type="button"
+                                    type="button"
                                     onClick={() => onToggleRead(n)}
                                     disabled={notifBusyIds.has(n.notification_id)}
                                     className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-colors duration-200 ${n.is_read
@@ -518,45 +518,45 @@ export default function Dashboard() {
         // COMPACT CHANGE: Reduced padding from p-4 to p-3
         // COMPACT CHANGE: Reduced margin-bottom from mb-6 to mb-4
         // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 font-medium">{error}</div>
+        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 font-medium break-words">{error}</div>
       )}
 
       {/* KPI Summary */}
       {/* COMPACT CHANGE: Reduced gap from gap-4 sm:gap-6 to gap-3 sm:gap-4 */}
       {/* COMPACT CHANGE: Reduced margin-bottom from mb-6 to mb-4 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 items-stretch gap-3 sm:gap-4 mb-4">
         {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
         {/* COMPACT CHANGE: Reduced padding from p-4 sm:p-6 to p-3 sm:p-4 */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4">
-          <div className="text-xs text-gray-500 font-medium">My Classes</div>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 h-full flex flex-col justify-between min-w-0">
+          <div className="text-xs text-gray-500 font-medium truncate">My Classes</div>
           {/* COMPACT CHANGE: Reduced font size from text-2xl to text-xl */}
           <div className="mt-0.5 text-xl font-bold text-gray-900">{classrooms.length}</div>
-          <div className="mt-1 text-[10px] text-gray-500">Total active sections</div>
+          <div className="mt-1 text-[10px] text-gray-500 truncate">Total active sections</div>
         </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4">
-          <div className="text-xs text-gray-500 font-medium">Pending Assignments</div>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 h-full flex flex-col justify-between min-w-0">
+          <div className="text-xs text-gray-500 font-medium truncate">Pending Assignments</div>
           <div className="mt-0.5 text-xl font-bold text-gray-900">{pendingAssignments.pending}</div>
-          <div className="mt-1 text-[10px] text-gray-500">Submissions due</div>
+          <div className="mt-1 text-[10px] text-gray-500 truncate">Submissions due</div>
         </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4">
-          <div className="text-xs text-gray-500 font-medium">Upcoming Exams</div>
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 h-full flex flex-col justify-between min-w-0 sm:col-span-2 lg:col-span-1">
+          <div className="text-xs text-gray-500 font-medium truncate">Upcoming Exams</div>
           <div className="mt-0.5 text-xl font-bold text-gray-900">{exams.length}</div>
-          <div className="mt-1 text-[10px] text-gray-500">Within your schedule</div>
+          <div className="mt-1 text-[10px] text-gray-500 truncate">Within your schedule</div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:gap-4 mb-4">
+      <div className="grid grid-cols-1 items-stretch gap-3 sm:gap-4 mb-4">
         {/* Today's Schedule */}
         {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full min-w-0">
           {/* COMPACT CHANGE: Reduced padding from px-4 sm:px-6 py-4 to px-3 sm:px-4 py-3 */}
-          <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
-            <h2 className="text-base sm:text-lg font-bold text-gray-900">Today's Schedule</h2>
-            <span className="text-xs text-gray-600 font-medium">{todayLabel}</span>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Today's Schedule</h2>
+            <span className="text-xs text-gray-600 font-medium flex-shrink-0">{todayLabel}</span>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-4 sm:p-6 to p-3 sm:p-4 */}
-          <div className="p-3 sm:p-4">
+          <div className="p-3 sm:p-4 flex-1 flex flex-col min-w-0">
             {loading ? (
               <div className="space-y-3">
                 {[...Array(3)].map((_, i) => (
@@ -564,13 +564,13 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : timetable.length === 0 ? (
-              <div className="text-xs text-gray-500 text-center py-6 font-medium">No periods scheduled today.</div>
+              <div className="flex-1 flex items-center justify-center text-xs text-gray-500 text-center py-6 font-medium">No periods scheduled today.</div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 max-h-[340px] overflow-y-auto min-w-0">
                 {timetable.map((p, i) => (
                   // COMPACT CHANGE: Reduced padding from p-4 to p-3
                   // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                  <div key={i} className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 border border-gray-200 rounded-lg gap-2 sm:gap-3 hover:bg-gray-50 transition-colors duration-150">
+                  <div key={i} className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 border border-gray-200 rounded-lg gap-2 sm:gap-3 hover:bg-gray-50 transition-colors duration-150 min-w-0">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
                       {/* COMPACT CHANGE: Reduced padding from px-3 py-1.5 to px-2 py-1 */}
                       <div className="px-2 py-1 rounded-lg bg-gray-100 text-gray-800 text-xs font-semibold flex-shrink-0">Period {p.period_number}</div>
@@ -580,7 +580,7 @@ export default function Dashboard() {
                         <div className="text-xs text-gray-600 truncate mt-0.5">{p.class_name}{p.section_name ? ` • Sec ${p.section_name}` : ""}</div>
                       </div>
                     </div>
-                    <div className="text-right flex-shrink-0">
+                    <div className="text-left sm:text-right flex-shrink-0">
                       {/* COMPACT CHANGE: Reduced font size from text-sm to text-xs */}
                       <div className="text-xs font-semibold text-gray-900 whitespace-nowrap">
                         {formatTime(p.start_time)} - {formatTime(p.end_time)}
@@ -595,14 +595,14 @@ export default function Dashboard() {
 
         {/* Messages & Announcements */}
         {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full min-w-0">
           {/* COMPACT CHANGE: Reduced padding from px-4 sm:px-6 py-4 to px-3 sm:px-4 py-3 */}
-          <div className="px-3 sm:px-4 py-3 border-b border-gray-200">
+          <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
-            <h2 className="text-base sm:text-lg font-bold text-gray-900">Messages & Announcements</h2>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Messages & Announcements</h2>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-4 sm:p-6 to p-3 sm:p-4 */}
-          <div className="p-3 sm:p-4 space-y-3 max-h-[340px] overflow-y-auto">
+          <div className="p-3 sm:p-4 flex-1 flex flex-col min-w-0">
             {loading ? (
               <div className="space-y-2">
                 {[...Array(3)].map((_, i) => (
@@ -610,35 +610,37 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : announcements.length === 0 ? (
-              <div className="text-xs text-gray-500 text-center py-6 font-medium">No announcements</div>
+              <div className="flex-1 flex items-center justify-center text-xs text-gray-500 text-center py-6 font-medium">No announcements</div>
             ) : (
-              announcements.slice(0, 5).map((a) => (
-                // COMPACT CHANGE: Reduced padding from p-4 to p-3
-                // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                <div key={a.announcement_id} className="p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-150">
-                  {/* COMPACT CHANGE: Reduced font size from text-base to text-sm */}
-                  <div className="font-semibold text-gray-900 text-sm truncate mb-1.5">{a.title}</div>
-                  <div className="text-xs text-gray-700 line-clamp-2 leading-relaxed mb-2">{a.content}</div>
-                  <div className="text-[10px] text-gray-500 font-medium">{a.created_at}</div>
-                </div>
-              ))
+              <div className="space-y-3 max-h-[340px] overflow-y-auto min-w-0">
+                {announcements.slice(0, 5).map((a) => (
+                  // COMPACT CHANGE: Reduced padding from p-4 to p-3
+                  // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
+                  <div key={a.announcement_id} className="p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-150 min-w-0">
+                    {/* COMPACT CHANGE: Reduced font size from text-base to text-sm */}
+                    <div className="font-semibold text-gray-900 text-sm truncate mb-1.5">{a.title}</div>
+                    <div className="text-xs text-gray-700 line-clamp-2 leading-relaxed mb-2 break-words">{a.content}</div>
+                    <div className="text-[10px] text-gray-500 font-medium truncate">{a.created_at}</div>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 sm:gap-4 mb-4">
+      <div className="grid grid-cols-1 xl:grid-cols-3 items-stretch gap-3 sm:gap-4 mb-4">
         {/* My Classes Overview */}
         {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
-        <div className="xl:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200">
+        <div className="xl:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full min-w-0">
           {/* COMPACT CHANGE: Reduced padding from px-5 py-4 to px-3 sm:px-4 py-3 */}
-          <div className="px-3 sm:px-4 py-3 border-b border-gray-200">
+          <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
-            <h2 className="text-base sm:text-lg font-bold text-gray-900">My Classes Overview</h2>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">My Classes Overview</h2>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-5 to p-3 sm:p-4 */}
           {/* COMPACT CHANGE: Reduced gap from gap-4 to gap-3 */}
-          <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          <div className="p-3 sm:p-4 flex-1 flex flex-col min-w-0">
             {loading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                 {[...Array(4)].map((_, i) => (
@@ -646,59 +648,61 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : classrooms.length === 0 ? (
-              <div className="col-span-full text-xs text-gray-500 text-center py-6 font-medium">No classrooms assigned.</div>
+              <div className="flex-1 flex items-center justify-center text-xs text-gray-500 text-center py-6 font-medium">No classrooms assigned.</div>
             ) : (
-              classrooms.map((c) => (
-                // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                // COMPACT CHANGE: Reduced padding from p-4 to p-3
-                <div key={c.classroom_id} className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors duration-150">
-                  <div className="flex items-center justify-between mb-2 gap-2">
-                    {/* COMPACT CHANGE: Reduced font size from text-base to text-sm */}
-                    <div className="font-semibold text-gray-900 text-sm truncate">{c.class_name} • Sec {c.section_name}</div>
-                    <span className="text-[10px] text-gray-600 flex-shrink-0 font-medium">ID: {c.classroom_id}</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-3 max-h-[420px] overflow-y-auto min-w-0">
+                {classrooms.map((c) => (
+                  // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
+                  // COMPACT CHANGE: Reduced padding from p-4 to p-3
+                  <div key={c.classroom_id} className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors duration-150 flex flex-col h-full min-w-0">
+                    <div className="flex items-center justify-between mb-2 gap-2 min-w-0">
+                      {/* COMPACT CHANGE: Reduced font size from text-base to text-sm */}
+                      <div className="font-semibold text-gray-900 text-sm truncate">{c.class_name} • Sec {c.section_name}</div>
+                      <span className="text-[10px] text-gray-600 flex-shrink-0 font-medium">ID: {c.classroom_id}</span>
+                    </div>
+                    <div className="text-xs text-gray-600 mb-3 font-medium truncate">Students: {classStudentsMap[c.classroom_id] ?? "-"}</div>
+                    <div className="flex flex-wrap gap-1.5 mt-auto min-w-0">
+                      {(c.subjectList || []).slice(0, expandedClassroom === c.classroom_id ? c.subjectList.length : 3).map((s) => (
+                        <span key={s.subject_id} title={s.subject_name} className="text-[10px] px-2 py-0.5 rounded-lg bg-gray-100 text-gray-800 font-medium truncate max-w-[110px]">
+                          {s.subject_name}
+                        </span>
+                      ))}
+                      {(c.subjectList || []).length > 3 && expandedClassroom !== c.classroom_id && (
+                        <button
+                          type="button"
+                          onClick={() => toggleSubjectExpansion(c.classroom_id)}
+                          className="text-[10px] px-2 py-0.5 rounded-lg bg-gray-200 text-gray-600 font-medium hover:bg-gray-300 transition-colors duration-150"
+                        >
+                          +{(c.subjectList || []).length - 3} more
+                        </button>
+                      )}
+                      {expandedClassroom === c.classroom_id && (c.subjectList || []).length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => toggleSubjectExpansion(c.classroom_id)}
+                          className="text-[10px] px-2 py-0.5 rounded-lg bg-gray-200 text-gray-600 font-medium hover:bg-gray-300 transition-colors duration-150"
+                        >
+                          Show less
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-xs text-gray-600 mb-3 font-medium">Students: {classStudentsMap[c.classroom_id] ?? "-"}</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(c.subjectList || []).slice(0, expandedClassroom === c.classroom_id ? c.subjectList.length : 3).map((s) => (
-                      <span key={s.subject_id} className="text-[10px] px-2 py-0.5 rounded-lg bg-gray-100 text-gray-800 font-medium truncate max-w-[100px]">
-                        {s.subject_name}
-                      </span>
-                    ))}
-                    {(c.subjectList || []).length > 3 && expandedClassroom !== c.classroom_id && (
-                      <button
-                type="button"
-                        onClick={() => toggleSubjectExpansion(c.classroom_id)}
-                        className="text-[10px] px-2 py-0.5 rounded-lg bg-gray-200 text-gray-600 font-medium hover:bg-gray-300 transition-colors duration-150"
-                      >
-                        +{(c.subjectList || []).length - 3} more
-                      </button>
-                    )}
-                    {expandedClassroom === c.classroom_id && (c.subjectList || []).length > 3 && (
-                      <button
-                type="button"
-                        onClick={() => toggleSubjectExpansion(c.classroom_id)}
-                        className="text-[10px] px-2 py-0.5 rounded-lg bg-gray-200 text-gray-600 font-medium hover:bg-gray-300 transition-colors duration-150"
-                      >
-                        Show less
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
         </div>
 
         {/* Assignments Summary */}
         {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full min-w-0">
           {/* COMPACT CHANGE: Reduced padding from px-5 py-4 to px-3 sm:px-4 py-3 */}
-          <div className="px-3 sm:px-4 py-3 border-b border-gray-200">
+          <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
-            <h2 className="text-base sm:text-lg font-bold text-gray-900">Assignments Summary</h2>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Assignments Summary</h2>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-5 to p-3 sm:p-4 */}
-          <div className="p-3 sm:p-4 space-y-3">
+          <div className="p-3 sm:p-4 flex-1 flex flex-col space-y-3 min-w-0">
             {loading ? (
               <div className="space-y-2">
                 {[...Array(3)].map((_, i) => (
@@ -706,47 +710,35 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : assignments.length === 0 ? (
-              <div className="text-xs text-gray-500 text-center py-6 font-medium">No assignments created yet.</div>
+              <div className="flex-1 flex items-center justify-center text-xs text-gray-500 text-center py-6 font-medium">No assignments created yet.</div>
             ) : (
-              <>
-                {/* COMPACT CHANGE: Reduced padding from p-4 to p-3 */}
-                {/* COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg */}
-                <div className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-200">
-                  <span className="text-xs text-gray-700 font-medium">Pending submissions</span>
-                  <span className="text-base font-bold text-gray-900">{pendingAssignments.pending}</span>
-                </div>
-                <div className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-200">
-                  <span className="text-xs text-gray-700 font-medium">Recently graded</span>
-                  <span className="text-base font-bold text-gray-900">{pendingAssignments.recentlyGraded}</span>
-                </div>
-                <div className="space-y-2 pt-2">
-                  {assignments.slice(0, 5).map((a) => (
-                    // COMPACT CHANGE: Reduced padding from p-4 to p-3
-                    // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                    <div key={a.assignment_id} className="p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-150">
-                      {/* COMPACT CHANGE: Reduced font size from text-base to text-sm */}
-                      <div className="font-semibold text-gray-900 text-sm truncate mb-1">{a.title}</div>
-                      <div className="text-[10px] text-gray-600 font-medium">Class {a.class_name} • Sec {a.section_name} • Due {a.due_date}</div>
-                    </div>
-                  ))}
-                </div>
-              </>
+              <div className="space-y-2 max-h-[280px] overflow-y-auto min-w-0">
+                {assignments.slice(0, 5).map((a) => (
+                  // COMPACT CHANGE: Reduced padding from p-4 to p-3
+                  // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
+                  <div key={a.assignment_id} className="p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-150 min-w-0">
+                    {/* COMPACT CHANGE: Reduced font size from text-base to text-sm */}
+                    <div className="font-semibold text-gray-900 text-sm truncate mb-1">{a.title}</div>
+                    <div className="text-[10px] text-gray-600 font-medium line-clamp-2 break-words">Class {a.class_name} • Sec {a.section_name} • Due {a.due_date}</div>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 items-stretch gap-3 sm:gap-4">
         {/* Attendance Overview */}
         {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full min-w-0">
           {/* COMPACT CHANGE: Reduced padding from px-5 py-4 to px-3 sm:px-4 py-3 */}
-          <div className="px-3 sm:px-4 py-3 border-b border-gray-200">
+          <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
-            <h2 className="text-base sm:text-lg font-bold text-gray-900">Attendance Overview (Today)</h2>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Attendance Overview (Today)</h2>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-5 to p-3 sm:p-4 */}
-          <div className="p-3 sm:p-4 space-y-3 max-h-[280px] overflow-y-auto">
+          <div className="p-3 sm:p-4 flex-1 flex flex-col min-w-0">
             {loading ? (
               <div className="space-y-2">
                 {[...Array(4)].map((_, i) => (
@@ -754,39 +746,41 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : classrooms.length === 0 ? (
-              <div className="text-xs text-gray-500 text-center py-6 font-medium">No classrooms assigned.</div>
+              <div className="flex-1 flex items-center justify-center text-xs text-gray-500 text-center py-6 font-medium">No classrooms assigned.</div>
             ) : (
-              classrooms.map((c) => (
-                // COMPACT CHANGE: Reduced padding from p-4 to p-3
-                // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                <div key={`${c.classroom_id}-${c.section_id}`} className="flex items-center justify-between p-3 border border-gray-200 rounded-lg gap-3 hover:bg-gray-50 transition-colors duration-150">
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-gray-900 text-sm truncate">{c.class_name} • Sec {c.section_name}</div>
-                    <div className="text-[10px] text-gray-600 font-medium mt-0.5">Students: {classStudentsMap[c.classroom_id] ?? "-"}</div>
+              <div className="space-y-3 max-h-[280px] overflow-y-auto min-w-0">
+                {classrooms.map((c) => (
+                  // COMPACT CHANGE: Reduced padding from p-4 to p-3
+                  // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
+                  <div key={`${c.classroom_id}-${c.section_id}`} className="flex items-center justify-between p-3 border border-gray-200 rounded-lg gap-3 hover:bg-gray-50 transition-colors duration-150 min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-gray-900 text-sm truncate">{c.class_name} • Sec {c.section_name}</div>
+                      <div className="text-[10px] text-gray-600 font-medium mt-0.5 truncate">Students: {classStudentsMap[c.classroom_id] ?? "-"}</div>
+                    </div>
+                    <span className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg flex-shrink-0 ${attendanceToday[c.classroom_id]
+                      ? "bg-[#e8f8f0] text-[#0f9d58] border border-[#b7ebd0]"
+                      : "bg-[#fff3ed] text-[#f86730] border border-[#ffd3bf]"
+                      }`}>
+                      {attendanceToday[c.classroom_id] ? "Taken" : "Pending"}
+                    </span>
                   </div>
-                  <span className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg flex-shrink-0 ${attendanceToday[c.classroom_id]
-                    ? "bg-[#e8f8f0] text-[#0f9d58] border border-[#b7ebd0]"
-                    : "bg-[#fff3ed] text-[#f86730] border border-[#ffd3bf]"
-                    }`}>
-                    {attendanceToday[c.classroom_id] ? "Taken" : "Pending"}
-                  </span>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
         </div>
 
         {/* Upcoming Events */}
         {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full min-w-0">
           {/* COMPACT CHANGE: Reduced padding from px-5 py-4 to px-3 sm:px-4 py-3 */}
-          <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-3">
+          <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-3 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
-            <h2 className="text-base sm:text-lg font-bold text-gray-900">Upcoming Events & Deadlines</h2>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Upcoming Exam</h2>
             <span className="text-[10px] text-gray-500 flex-shrink-0 font-medium bg-gray-100 px-1.5 py-0.5 rounded-lg">Exams</span>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-5 to p-3 sm:p-4 */}
-          <div className="p-3 sm:p-4 space-y-3 max-h-[280px] overflow-y-auto">
+          <div className="p-3 sm:p-4 flex-1 flex flex-col min-w-0">
             {loading ? (
               <div className="space-y-2">
                 {[...Array(3)].map((_, i) => (
@@ -794,18 +788,20 @@ export default function Dashboard() {
                 ))}
               </div>
             ) : exams.length === 0 ? (
-              <div className="text-xs text-gray-500 text-center py-6 font-medium">No upcoming exams.</div>
+              <div className="flex-1 flex items-center justify-center text-xs text-gray-500 text-center py-6 font-medium">No upcoming exams.</div>
             ) : (
-              exams.slice(0, 5).map((e) => (
-                // COMPACT CHANGE: Reduced padding from p-4 to p-3
-                // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                <div key={e.scheduler_id} className="p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-150">
-                  <div className="font-semibold text-gray-900 text-sm truncate mb-1">{e.subject_name} • {e.exam_name}</div>
-                  <div className="text-[10px] text-gray-600 font-medium">
-                    {e.class_name} • Sec {e.section_name} • {e.exam_date} • {formatTime(e.start_time)}-{formatTime(e.end_time)}
+              <div className="space-y-3 max-h-[280px] overflow-y-auto min-w-0">
+                {exams.slice(0, 5).map((e) => (
+                  // COMPACT CHANGE: Reduced padding from p-4 to p-3
+                  // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
+                  <div key={e.scheduler_id} className="p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-150 min-w-0">
+                    <div className="font-semibold text-gray-900 text-sm truncate mb-1">{e.subject_name} • {e.exam_name}</div>
+                    <div className="text-[10px] text-gray-600 font-medium line-clamp-2 break-words">
+                      {e.class_name} • Sec {e.section_name} • {e.exam_date} • {formatTime(e.start_time)}-{formatTime(e.end_time)}
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
         </div>
@@ -813,24 +809,24 @@ export default function Dashboard() {
 
       {/* Ticket Analytics Section */}
       {/* COMPACT CHANGE: Reduced margin-top from mt-8 to mt-4 */}
-      <div className="mt-4">
+      <div className="mt-4 min-w-0">
         {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden min-w-0">
           {/* COMPACT CHANGE: Reduced padding from px-5 py-4 to px-3 sm:px-4 py-3 */}
           <div className="px-3 sm:px-4 py-3 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-indigo-50">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
+              <div className="min-w-0">
                 {/* COMPACT CHANGE: Reduced font size from text-xl to text-base sm:text-lg */}
-                <h2 className="text-base sm:text-lg font-bold text-gray-800">Ticket Analytics</h2>
+                <h2 className="text-base sm:text-lg font-bold text-gray-800 truncate">Ticket Analytics</h2>
                 {/* COMPACT CHANGE: Reduced font size from text-sm to text-xs */}
-                <p className="text-xs text-gray-600 mt-0.5">Overview of ticket statistics and trends</p>
+                <p className="text-xs text-gray-600 mt-0.5 truncate">Overview of ticket statistics and trends</p>
               </div>
-              <div className="flex items-center text-xs text-blue-600 font-medium">
-                <span>Last Updated: {new Date().toLocaleTimeString()}</span>
+              <div className="flex items-center text-xs text-blue-600 font-medium flex-shrink-0">
+                <span className="whitespace-nowrap">Last Updated: {new Date().toLocaleTimeString()}</span>
               </div>
             </div>
           </div>
-          <div className="p-1">
+          <div className="p-2 sm:p-3 min-w-0">
             <TicketAnalytics />
           </div>
         </div>

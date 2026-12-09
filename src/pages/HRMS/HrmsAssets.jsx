@@ -7,14 +7,24 @@ import {
   LuX,
   LuShieldAlert,
   LuCircleCheck,
-  LuRefreshCw
+  LuRefreshCw,
+  LuAward,
+  LuDownload,
+  LuFileText,
+  LuBadgeCheck,
+  LuCalendar,
+  LuClock
 } from "react-icons/lu";
 import {
   getAssets,
   getResignationStatus,
   submitResignation,
   withdrawResignation,
-  getTransferHistory
+  getTransferHistory,
+  getExitCertificates,
+  downloadExitCertificate,
+  downloadRelievingLetter,
+  downloadExperienceLetter
 } from "../../Utility/hrmsApi";
 import { getStatusBadge, formatDate } from "../../Utility/hrmsUtils";
 
@@ -82,6 +92,18 @@ const assetStatusBadgeClass = (value) =>
   ASSET_STATUS_STYLES[String(value || "").toUpperCase()] ||
   "bg-gray-100 text-gray-600 border border-gray-200";
 
+const SETTLEMENT_STATUS_STYLES = {
+  PAID_SETTLED: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+  SETTLED: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+  PAID: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+  PENDING: "bg-amber-50 text-amber-700 border border-amber-200",
+  IN_PROCESS: "bg-blue-50 text-blue-700 border border-blue-200"
+};
+
+const settlementBadgeClass = (value) =>
+  SETTLEMENT_STATUS_STYLES[String(value || "").toUpperCase()] ||
+  "bg-gray-100 text-gray-700 border border-gray-200";
+
 const todayISO = () => new Date().toISOString().split("T")[0];
 
 // Inline refresh overlay — shown on top of existing content during a re-fetch.
@@ -109,6 +131,7 @@ export default function HrmsAssets() {
   const [loadedOnce, setLoadedOnce] = useState({
     ASSETS: false,
     RESIGNATION: false,
+    CERTIFICATES: false,
     TRANSFERS: false
   });
 
@@ -116,6 +139,8 @@ export default function HrmsAssets() {
   const [assets, setAssets] = useState([]);
   const [resignation, setResignation] = useState(null);
   const [transfers, setTransfers] = useState([]);
+  const [exitCertificates, setExitCertificates] = useState(null);
+  const [downloadingCert, setDownloadingCert] = useState(null);
 
   // Modal / form
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
@@ -148,15 +173,43 @@ export default function HrmsAssets() {
   const fetchResignationData = async () => {
     try {
       setLoadingTab("RESIGNATION");
-      const res = await getResignationStatus();
-      const raw = res?.resources?.data ?? res?.data ?? null;
-      setResignation(raw && Object.keys(raw).length > 0 ? raw : null);
+      const [resRes, certRes] = await Promise.allSettled([
+        getResignationStatus(),
+        getExitCertificates()
+      ]);
+
+      if (resRes.status === "fulfilled") {
+        const raw = resRes.value?.resources?.data ?? resRes.value?.data ?? null;
+        setResignation(raw && Object.keys(raw).length > 0 ? raw : null);
+      } else {
+        setResignation(null);
+      }
+
+      if (certRes.status === "fulfilled") {
+        const rawCert = certRes.value?.resources?.data ?? certRes.value?.data ?? null;
+        setExitCertificates(rawCert && Object.keys(rawCert).length > 0 ? rawCert : null);
+      }
     } catch (err) {
       console.error(err);
       setResignation(null);
     } finally {
       setLoadingTab(null);
       setLoadedOnce((prev) => ({ ...prev, RESIGNATION: true }));
+    }
+  };
+
+  const fetchExitCertificatesData = async () => {
+    try {
+      setLoadingTab("CERTIFICATES");
+      const res = await getExitCertificates();
+      const raw = res?.resources?.data ?? res?.data ?? null;
+      setExitCertificates(raw && Object.keys(raw).length > 0 ? raw : null);
+    } catch (err) {
+      console.error("Failed to load exit certificates:", err);
+      setExitCertificates(null);
+    } finally {
+      setLoadingTab(null);
+      setLoadedOnce((prev) => ({ ...prev, CERTIFICATES: true }));
     }
   };
 
@@ -189,6 +242,7 @@ export default function HrmsAssets() {
     if (loadedOnce[tab]) return;
     if (tab === "ASSETS") fetchAssetsData();
     if (tab === "RESIGNATION") fetchResignationData();
+    if (tab === "CERTIFICATES") fetchExitCertificatesData();
     if (tab === "TRANSFERS") fetchTransfersData();
   };
 
@@ -196,7 +250,26 @@ export default function HrmsAssets() {
   const handleRefresh = () => {
     if (activeTab === "ASSETS") fetchAssetsData();
     if (activeTab === "RESIGNATION") fetchResignationData();
+    if (activeTab === "CERTIFICATES") fetchExitCertificatesData();
     if (activeTab === "TRANSFERS") fetchTransfersData();
+  };
+
+  const handleDownloadCertificate = async (type, downloadUrl) => {
+    const label = type === "relieving" ? "Relieving Letter" : "Experience Letter";
+    try {
+      setDownloadingCert(type);
+      toast.loading(`Downloading ${label}...`, { id: "cert-download" });
+      await downloadExitCertificate(downloadUrl || type);
+      toast.success(`${label} downloaded successfully`, { id: "cert-download" });
+    } catch (err) {
+      console.error(`Failed to download ${label}:`, err);
+      toast.error(
+        err.response?.data?.message || `Failed to download ${label}`,
+        { id: "cert-download" }
+      );
+    } finally {
+      setDownloadingCert(null);
+    }
   };
 
   const isCurrentTabLoading = loadingTab === activeTab;
@@ -337,6 +410,18 @@ export default function HrmsAssets() {
             }`}
         >
           <LuLogOut /> Resignation & Exit
+        </button>
+        <button
+          onClick={() => handleTabChange("CERTIFICATES")}
+          className={`px-4 py-2.5 text-xs font-semibold rounded-xl flex items-center gap-2 transition ${activeTab === "CERTIFICATES"
+            ? "bg-orange-50 text-orange-700 border border-orange-200 shadow-sm"
+            : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+            }`}
+        >
+          <LuAward /> Exit Certificates
+          {exitCertificates && (
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
+          )}
         </button>
         <button
           onClick={() => handleTabChange("TRANSFERS")}
@@ -560,6 +645,78 @@ export default function HrmsAssets() {
                   to your last working day.
                 </p>
               </div>
+
+              {/* Exit Certificates Quick Download Banner */}
+              {exitCertificates?.certificates && (
+                <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg flex-shrink-0">
+                      <LuAward />
+                    </div>
+                    <div>
+                      <p className="font-bold text-emerald-950">
+                        Official Exit Certificates Issued
+                      </p>
+                      <p className="text-emerald-700 text-[11px] mt-0.5">
+                        Your Relieving Letter and Experience Certificate are available for download.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {(exitCertificates.certificates.relieving_letter?.available ||
+                      exitCertificates.certificates.relievingLetter?.available) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDownloadCertificate(
+                            "relieving",
+                            exitCertificates.certificates.relieving_letter?.download_url ||
+                              exitCertificates.certificates.relievingLetter?.download_url
+                          )
+                        }
+                        disabled={downloadingCert === "relieving"}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-xs flex items-center gap-1.5 transition shadow-sm disabled:opacity-50"
+                      >
+                        {downloadingCert === "relieving" ? (
+                          <LuRefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <LuDownload className="w-3.5 h-3.5" />
+                        )}
+                        Relieving Letter
+                      </button>
+                    )}
+                    {(exitCertificates.certificates.experience_letter?.available ||
+                      exitCertificates.certificates.experienceLetter?.available) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDownloadCertificate(
+                            "experience",
+                            exitCertificates.certificates.experience_letter?.download_url ||
+                              exitCertificates.certificates.experienceLetter?.download_url
+                          )
+                        }
+                        disabled={downloadingCert === "experience"}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-xs flex items-center gap-1.5 transition shadow-sm disabled:opacity-50"
+                      >
+                        {downloadingCert === "experience" ? (
+                          <LuRefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <LuDownload className="w-3.5 h-3.5" />
+                        )}
+                        Experience Letter
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleTabChange("CERTIFICATES")}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-semibold text-xs transition"
+                    >
+                      View All &rarr;
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="text-center py-12 space-y-3">
@@ -572,6 +729,21 @@ export default function HrmsAssets() {
               <p className="text-xs text-gray-500 max-w-md mx-auto">
                 You can apply for formal resignation using the button below.
               </p>
+              {exitCertificates ? (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center justify-between gap-2 max-w-md mx-auto text-left">
+                  <div className="flex items-center gap-2">
+                    <LuAward className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+                    <span>Exit certificates are available from your completed separation record.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange("CERTIFICATES")}
+                    className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold rounded-lg text-[11px] flex-shrink-0"
+                  >
+                    View
+                  </button>
+                </div>
+              ) : null}
               <button
                 onClick={openResignationModal}
                 className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition shadow"
@@ -583,7 +755,238 @@ export default function HrmsAssets() {
         </div>
       )}
 
-      {/* ================= TAB 3: Transfers ================= */}
+      {/* ================= TAB 3: Exit Certificates ================= */}
+      {activeTab === "CERTIFICATES" && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+            <div>
+              <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                <LuAward className="text-orange-600" /> Exit Certificates & Separation Documents
+              </h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Download certified Relieving Letter and Experience Certificate following separation clearance
+              </p>
+            </div>
+            {exitCertificates?.resignation_status && (
+              <span className={getStatusBadge(exitCertificates.resignation_status)}>
+                {String(exitCertificates.resignation_status).replace(/_/g, " ")}
+              </span>
+            )}
+          </div>
+
+          {loadingTab === "CERTIFICATES" && !loadedOnce.CERTIFICATES ? (
+            <div className="p-8 text-center text-xs text-gray-400 animate-pulse">
+              Loading exit certificates and settlement records...
+            </div>
+          ) : exitCertificates ? (
+            <div className="relative space-y-6">
+              <RefreshOverlay
+                show={loadingTab === "CERTIFICATES" && loadedOnce.CERTIFICATES}
+              />
+
+              {/* Settlement & Service Summary Card */}
+              <div className="p-5 rounded-2xl border border-gray-200 bg-gradient-to-r from-gray-50 via-white to-orange-50/20">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                  <div className="space-y-1">
+                    <span className="text-gray-400 font-medium block">Employee Name & Code</span>
+                    <p className="font-bold text-gray-900 text-sm">
+                      {orDash(exitCertificates.employee_name)}
+                    </p>
+                    <p className="text-gray-500">
+                      Code: <span className="font-semibold text-gray-700">{orDash(exitCertificates.employee_code)}</span>
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-gray-400 font-medium block">Designation & Department</span>
+                    <p className="font-semibold text-gray-800">
+                      {orDash(exitCertificates.designation)}
+                    </p>
+                    <p className="text-gray-500">
+                      Dept: <span className="font-semibold text-gray-700">{orDash(exitCertificates.department)}</span>
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-gray-400 font-medium block">Settlement Status</span>
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold ${settlementBadgeClass(exitCertificates.settlement_status)}`}>
+                        {exitCertificates.is_settled && <LuBadgeCheck className="w-3.5 h-3.5 text-emerald-600" />}
+                        {prettyCase(exitCertificates.settlement_status || (exitCertificates.is_settled ? "Settled" : "Pending"))}
+                      </span>
+                    </div>
+                    {exitCertificates.resignation_id && (
+                      <p className="text-gray-400 text-[11px] mt-1">
+                        Resignation Ref: #{exitCertificates.resignation_id}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-gray-400 font-medium block">Tenure & Last Day</span>
+                    <p className="font-semibold text-gray-800 flex items-center gap-1">
+                      <LuCalendar className="w-3.5 h-3.5 text-orange-500" />
+                      Last Day: {safeDate(exitCertificates.last_working_day)}
+                    </p>
+                    <p className="text-gray-500 flex items-center gap-1">
+                      <LuClock className="w-3.5 h-3.5 text-blue-500" />
+                      Total Service: <strong className="text-gray-800">{exitCertificates.total_years_of_service ?? DASH} Years</strong>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Certificates Cards Grid */}
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-3">
+                  Available Official Certificates
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* 1. Relieving Letter */}
+                  {(() => {
+                    const cert =
+                      exitCertificates.certificates?.relieving_letter ||
+                      exitCertificates.certificates?.relievingLetter;
+                    const isAvailable = Boolean(cert?.available);
+                    const downloadUrl = cert?.download_url || "/v1/teacher/hrms/exit/my-certificates?type=relieving&format=pdf";
+
+                    return (
+                      <div className="p-5 rounded-2xl border border-gray-200 bg-white hover:border-orange-200 hover:shadow-sm transition space-y-4 flex flex-col justify-between">
+                        <div className="space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl flex-shrink-0">
+                              <LuFileText />
+                            </div>
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold ${
+                              isAvailable
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : "bg-gray-100 text-gray-500 border border-gray-200"
+                            }`}>
+                              {isAvailable ? (
+                                <>
+                                  <LuCircleCheck className="w-3 h-3 text-emerald-600" /> Ready to Download
+                                </>
+                              ) : (
+                                "Pending Clearance"
+                              )}
+                            </span>
+                          </div>
+
+                          <div>
+                            <h4 className="font-bold text-gray-900 text-sm">
+                              Relieving Letter
+                            </h4>
+                            <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                              Formal institutional letter relieving employee from service obligations and confirming completed handover.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-3">
+                          <span className="text-[11px] text-gray-400 font-medium">Format: Binary PDF</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadCertificate("relieving", downloadUrl)}
+                            disabled={!isAvailable || downloadingCert === "relieving"}
+                            className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {downloadingCert === "relieving" ? (
+                              <>
+                                <LuRefreshCw className="w-3.5 h-3.5 animate-spin" /> Downloading...
+                              </>
+                            ) : (
+                              <>
+                                <LuDownload className="w-3.5 h-3.5" /> Download PDF
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* 2. Experience Letter */}
+                  {(() => {
+                    const cert =
+                      exitCertificates.certificates?.experience_letter ||
+                      exitCertificates.certificates?.experienceLetter;
+                    const isAvailable = Boolean(cert?.available);
+                    const downloadUrl = cert?.download_url || "/v1/teacher/hrms/exit/my-certificates?type=experience&format=pdf";
+
+                    return (
+                      <div className="p-5 rounded-2xl border border-gray-200 bg-white hover:border-orange-200 hover:shadow-sm transition space-y-4 flex flex-col justify-between">
+                        <div className="space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl flex-shrink-0">
+                              <LuAward />
+                            </div>
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold ${
+                              isAvailable
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : "bg-gray-100 text-gray-500 border border-gray-200"
+                            }`}>
+                              {isAvailable ? (
+                                <>
+                                  <LuCircleCheck className="w-3 h-3 text-emerald-600" /> Ready to Download
+                                </>
+                              ) : (
+                                "Pending Clearance"
+                              )}
+                            </span>
+                          </div>
+
+                          <div>
+                            <h4 className="font-bold text-gray-900 text-sm">
+                              Experience Certificate
+                            </h4>
+                            <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                              Certified employment documentation validating tenure, instructional role, conduct, and professional contributions.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-3">
+                          <span className="text-[11px] text-gray-400 font-medium">Format: Binary PDF</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadCertificate("experience", downloadUrl)}
+                            disabled={!isAvailable || downloadingCert === "experience"}
+                            className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {downloadingCert === "experience" ? (
+                              <>
+                                <LuRefreshCw className="w-3.5 h-3.5 animate-spin" /> Downloading...
+                              </>
+                            ) : (
+                              <>
+                                <LuDownload className="w-3.5 h-3.5" /> Download PDF
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-12 space-y-3">
+              <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto text-gray-400 text-2xl">
+                <LuAward />
+              </div>
+              <p className="text-sm font-semibold text-gray-700">
+                No Exit Certificates Issued Yet
+              </p>
+              <p className="text-xs text-gray-500 max-w-md mx-auto">
+                Exit certificates (Relieving Letter & Experience Letter) are generated once your separation is marked COMPLETED and final clearance settlement is approved.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================= TAB 4: Transfers ================= */}
       {activeTab === "TRANSFERS" && (
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
           <div className="pb-2 border-b border-gray-100">
