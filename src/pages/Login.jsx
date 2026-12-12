@@ -63,14 +63,22 @@ const Login = () => {
       };
       try {
         const logInRes = await LogInApi(body);
-        if (logInRes?.status) {
-          const data = logInRes?.resources?.data;
-          toast.success(logInRes?.message);
-          localStorage.setItem("user", JSON.stringify(data));
-          if (data?.token) localStorage.setItem("token", data.token);
-          setLoading(false);
-          navigate("/dashboard");
-        }
+      if (logInRes?.status) {
+  const data = logInRes?.resources?.data;
+  const token = data?.token || data?.access_token;
+
+  if (!token) {
+    toast.error("Login successful, but token is missing in API response.");
+    console.error("Login response:", logInRes);
+    return;
+  }
+
+  localStorage.setItem("user", JSON.stringify(data));
+  localStorage.setItem("token", token);
+
+  toast.success(logInRes?.message || "Login successful");
+  navigate("/dashboard", { replace: true });
+}
       } catch (error) {
         setLoading(false);
         toast.error(error?.response?.data?.message);
@@ -82,7 +90,7 @@ const Login = () => {
   return (
     <div className="fixed top-0 left-0 w-full h-full flex items-center justify-center bg-gray-100">
       <div className="bg-white p-8 rounded-lg shadow-lg w-full max-w-md">
-        <h2 className="text-2xl font-bold text-center">Teacher Portal</h2>
+        <h2 className="text-2xl font-bold text-center text-[#0F172A]">Teacher Portal</h2>
         <p className="text-gray-600 text-center mb-6">
           Secure Authentication Required
         </p>
@@ -115,7 +123,7 @@ const Login = () => {
                 <div className="relative">
                   <input
                     type={showPassword ? "text" : "password"}
-                    className="w-full px-4 py-3 mt-1 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    className="w-full px-4 py-3 mt-1 border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#f86730] focus:border-transparent"
                     placeholder="Enter your password"
                     {...register("password", { required: true })}
                   />
@@ -131,11 +139,10 @@ const Login = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    reset({ email: "" });
                     setIsForgotPassword(true);
-                    setValue("username", "");
-                    setValue("password", "");
                   }}
-                  className="text-blue-500 hover:underline w-fit float-right mt-1"
+                  className="text-[#f86730] hover:underline w-fit float-right mt-1"
                 >
                   Forgot Password?
                 </button>
@@ -145,7 +152,7 @@ const Login = () => {
 
           <button
             type="submit"
-            className="w-full bg-black text-white py-3 rounded-lg font-semibold hover:bg-gray-800 transition duration-300 disabled:opacity-50"
+            className="w-full bg-[#f86730] text-white py-3 rounded-lg font-semibold hover:bg-[#e35d1f] transition duration-300 disabled:opacity-50"
             disabled={loading}
           >
             {loading
@@ -153,16 +160,16 @@ const Login = () => {
                 ? "Sending..."
                 : "Logging in..."
               : isForgotPassword
-              ? "Send Reset Link"
-              : "Login"}
+                ? "Send Reset Link"
+                : "Login"}
           </button>
 
           {isForgotPassword && (
             <button
               type="button"
               onClick={() => {
+                reset({ username: "", password: "" });
                 setIsForgotPassword(false);
-                setValue("email", "");
               }}
               className="text-sm text-gray-600 hover:text-black mt-2 block text-center w-full"
             >

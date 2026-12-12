@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, useLocation, Navigate,useNavigate } from "react-router-dom";
 import { useState, useEffect, useContext } from "react";
 import Provider, { UserContext } from "./components/Provider";
 import Loader from "./components/loader";
@@ -28,6 +28,8 @@ import Assignments from "./pages/Assignments";
 import Activities from "./pages/Activities";
 import Homework from "./pages/Homework";
 import MyAttendance from "./pages/MyAttendance";
+import OnlineMeetings from "./pages/OnlineMeetings";
+import StaffMeetings from "./pages/StaffMeetings";
 import Chat from "./pages/Chat";
 import ChatLayout from "./pages/Chat/ChatLayout";
 import TicketList from "./pages/Tickets/TicketList";
@@ -37,11 +39,49 @@ import TicketAnalytics from "./components/Tickets/TicketAnalytics";
 import Events from "./pages/Events";
 import Certificates from "./pages/Certificates";
 import Transport from "./pages/Transport";
+import HrmsDashboard from "./pages/HRMS/HrmsDashboard";
+import HrmsProfile from "./pages/HRMS/HrmsProfile";
+import HrmsPayroll from "./pages/HRMS/HrmsPayroll";
+import HrmsCpd from "./pages/HRMS/HrmsCpd";
+import HrmsAppraisal from "./pages/HRMS/HrmsAppraisal";
+import HrmsAssets from "./pages/HRMS/HrmsAssets";
+import HrmsAttendance from "./pages/HRMS/HrmsAttendance";
+import HrmsLeaves from "./pages/HRMS/HrmsLeaves";
 
 function AppContent() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1024);
   const location = useLocation();
+  const navigate = useNavigate();
+
+useEffect(() => {
+  const checkSession = () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    try {
+      const payload = JSON.parse(atob(token.split(".")[1]));
+
+      if (payload.exp && payload.exp * 1000 <= Date.now()) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("access_token");
+        navigate("/login", { replace: true });
+      }
+    } catch (error) {
+      // Non-JWT token: expiry must be handled by the API response.
+    }
+  };
+
+  checkSession();
+
+  return () => {};
+
+  return () => clearInterval(interval);
+}, [navigate]);
   const { loading } = useContext(UserContext);
 
   const hideSidebar = ["/", "/login"].includes(location.pathname);
@@ -86,23 +126,22 @@ function AppContent() {
         <Header toggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} />
       )}
 
-      <div className="flex flex-1 w-full relative min-h-[calc(100vh-64px)]">
+      <div className="flex w-full relative">
         {!hideSidebar && (
           <Sidebar
             isSidebarOpen={isSidebarOpen}
             isMobile={isMobile}
             toggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+            closeSidebar={() => setIsSidebarOpen(false)}
           />
         )}
 
         <main
-          className={`flex-grow transition-all duration-300 ${!hideSidebar ? 'pt-16' : ''}`}
+          className={`grow transition-all duration-300 min-w-0 ${!hideSidebar ? 'pt-14' : ''}`}
           style={{
-            width: !hideSidebar && isSidebarOpen && !isMobile
-              ? 'calc(100% - 256px)'
-              : '100%',
-            marginLeft: 'auto',
-            minHeight: 'calc(100vh - 64px)',
+            marginLeft: isMobile ? 0 : (!isSidebarOpen ? 0 : 256),
+            width: isMobile ? '100%' : (!isSidebarOpen ? '100%' : 'calc(100% - 256px)'),
+            minHeight: 'calc(100vh - 56px)',
           }}
         >
           <div className={isChat ? "p-0 h-full" : "p-0"}>
@@ -200,6 +239,22 @@ function AppContent() {
                 element={
                   <ProtectedRoute>
                     <Assignments />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/online-meetings"
+                element={
+                  <ProtectedRoute>
+                    <OnlineMeetings />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/staff-meetings"
+                element={
+                  <ProtectedRoute>
+                    <StaffMeetings />
                   </ProtectedRoute>
                 }
               />
@@ -338,6 +393,70 @@ function AppContent() {
                 element={
                   <ProtectedRoute>
                     <Transport />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/hrms/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <HrmsDashboard />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/hrms/profile"
+                element={
+                  <ProtectedRoute>
+                    <HrmsProfile />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/hrms/attendance"
+                element={
+                  <ProtectedRoute>
+                    <HrmsAttendance />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/hrms/leaves"
+                element={
+                  <ProtectedRoute>
+                    <HrmsLeaves />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/hrms/payroll"
+                element={
+                  <ProtectedRoute>
+                    <HrmsPayroll />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/hrms/cpd"
+                element={
+                  <ProtectedRoute>
+                    <HrmsCpd />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/hrms/appraisal"
+                element={
+                  <ProtectedRoute>
+                    <HrmsAppraisal />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/hrms/assets"
+                element={
+                  <ProtectedRoute>
+                    <HrmsAssets />
                   </ProtectedRoute>
                 }
               />
