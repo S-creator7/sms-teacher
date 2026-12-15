@@ -454,6 +454,21 @@ export async function getCpdCategories() {
   return res.data;
 }
 
+export async function getCpdRecords(params = {}) {
+  const res = await axios.get(`${API_ENDPOINT}/v1/teacher/hrms/cpd/records`, {
+    headers: getAuthHeaders(),
+    params,
+  });
+  return res.data;
+}
+
+export async function getCpdRecordById(id) {
+  const res = await axios.get(`${API_ENDPOINT}/v1/teacher/hrms/cpd/${id}`, {
+    headers: getAuthHeaders(),
+  });
+  return res.data;
+}
+
 export async function submitCpd(data) {
   const res = await axios.post(
     `${API_ENDPOINT}/v1/teacher/hrms/cpd/submit`,
