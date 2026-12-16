@@ -351,7 +351,7 @@ export default function Attendance() {
                         Sr.No.
                       </th>
                       <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                        Student ID
+                        Roll No.
                       </th>
                       <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
                         Student Name
@@ -365,6 +365,9 @@ export default function Attendance() {
                         <>
                           <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Status</th>
                           <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Remarks</th>
+                          {profile?.today_attendance?.is_attendance_marked && (
+                            <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Action</th>
+                          )}
                         </>
                       )}
                     </tr>
@@ -392,7 +395,7 @@ export default function Attendance() {
                       ))
                     ) : (!editable && filtered.length === 0) ? (
                       <tr>
-                        <td colSpan={5} className="px-6 py-12 text-center">
+                        <td colSpan={profile?.today_attendance?.is_attendance_marked ? 6 : 5} className="px-6 py-12 text-center">
                           <div className="flex flex-col items-center justify-center text-gray-500">
                             <svg className="w-12 h-12 mb-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path
@@ -411,7 +414,7 @@ export default function Attendance() {
                       (editRows || []).filter((s) => `${s.roll_no || ""} ${s.name || ""}`.toLowerCase().includes(search.toLowerCase())).map((s, idx) => (
                         <tr key={s.student_id || idx} className="hover:bg-gray-50 transition-colors">
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{idx + 1}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">{s.student_id}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">{s.roll_no || '-'}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{s.name || '-'}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="flex gap-2">
@@ -441,7 +444,7 @@ export default function Attendance() {
                         <tr key={s.student_id || idx} className="hover:bg-gray-50 transition-colors">
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{idx + 1}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                            {s.student_id && s.student_id !== "-" ? s.student_id : "-"}
+                            {s.roll_no && s.roll_no !== "-" ? s.roll_no : "-"}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                             {`${s.first_name || ""} ${s.middle_name || ""} ${s.last_name || ""}`.replace(/\s+/g, " ").trim() || "-"}
@@ -517,7 +520,7 @@ export default function Attendance() {
                                   <button
                                     onClick={() => {
                                       setRowEditingId(s.attendance_id);
-                                      setRowEditStatus(/present|absent|late/i.test(s.status) ? s.status.replace(/\b\w/g, c => c.toUpperCase()) : 'Present');
+                                      setRowEditStatus(/present|absent|late/i.test(s.status) ? s.status.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : 'Present');
                                       setRowEditRemark(s.remark && s.remark !== '-' ? s.remark : '');
                                     }}
                                     className="px-3 py-2 rounded-lg text-xs font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
@@ -740,7 +743,6 @@ export default function Attendance() {
                     <thead className="bg-gray-100">
                       <tr>
                         <th className="text-left p-3 font-semibold text-gray-800">Student Name</th>
-                        <th className="text-left p-3 font-semibold text-gray-800">Student Id</th>
                         <th className="text-left p-3 font-semibold text-gray-800">Class</th>
                         <th className="text-left p-3 font-semibold text-gray-800">Section</th>
                         <th className="text-left p-3 font-semibold text-gray-800">Roll No.</th>
@@ -750,7 +752,7 @@ export default function Attendance() {
                     <tbody>
                       {exportStudents.length === 0 ? (
                         <tr>
-                          <td className="p-6 text-center text-gray-500" colSpan={6}>
+                          <td className="p-6 text-center text-gray-500" colSpan={5}>
                             No attendance found
                           </td>
                         </tr>
@@ -758,7 +760,6 @@ export default function Attendance() {
                         exportStudents.map((st) => (
                           <tr key={st.student_id} className="odd:bg-white even:bg-gray-200 hover:bg-gray-100">
                             <td className="p-3">{[st.first_name, st.middle_name, st.last_name].filter(Boolean).join(" ")}</td>
-                            <td className="p-3">{st.student_id}</td>
                             <td className="p-3">
                               {(
                                 groupedClasses.find((c) =>
