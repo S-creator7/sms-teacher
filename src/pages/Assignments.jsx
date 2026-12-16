@@ -17,6 +17,14 @@ const levelOptions = [
   { value: "individual", label: "Individual" },
 ];
 
+function getTodayDateISO() {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export default function Assignments() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("add");
@@ -194,7 +202,7 @@ export default function Assignments() {
       const body = {
         assignment_status: nextStatus,
         remark,
-        finish_date: nextStatus === "Finish" ? new Date().toISOString() : null,
+        finish_date: getTodayDateISO(),
       };
       await updateStudentAssignmentStatus(student_assignment_id, body);
       toast.success("Status updated");
