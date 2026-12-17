@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
   getTeacherClassrooms,
@@ -6,10 +6,8 @@ import {
   getClassroomHomework,
 } from "../Utility/homeworkApi";
 import { Plus, List, RefreshCw } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 
 export default function Homework() {
-  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("add");
 
   // classrooms
@@ -54,6 +52,89 @@ export default function Homework() {
     );
   }, [form, selectedClassroomId, selectedSubjectId]);
 
+  const sectionMetaMap = useMemo(() => {
+    const map = new Map();
+    for (const c of classes) {
+      for (const s of c.sections || []) {
+        map.set(String(s.classroom_id), {
+          class_id: c.class_id,
+          class_name: c.class_name,
+          section_name: s.section_name,
+          classroom_id: s.classroom_id,
+        });
+      }
+    }
+    return map;
+  }, [classes]);
+
+  const loadAllHomework = useCallback(async () => {
+    try {
+      setListLoading(true);
+      const allSections = Array.from(sectionMetaMap.values());
+
+      const responses = await Promise.all(
+        allSections.map(async (sec) => {
+          try {
+            const res = await getClassroomHomework(sec.classroom_id);
+            const arr = Array.isArray(res?.resources?.data)
+              ? res.resources.data
+              : Array.isArray(res?.data)
+              ? res.data
+              : [];
+            return arr.map((item) => ({
+              ...item,
+              class_name: item.class_name || sec.class_name,
+              section_name: item.section_name || sec.section_name,
+              classroom_id: item.classroom_id || sec.classroom_id,
+            }));
+          } catch {
+            console.debug("Failed to fetch homework for classroom", sec.classroom_id);
+            return [];
+          }
+        })
+      );
+
+      const results = responses.flat();
+      results.sort(
+        (a, b) =>
+          String(b.due_date || "").localeCompare(String(a.due_date || "")) ||
+          String(b.created_at || "").localeCompare(String(a.created_at || ""))
+      );
+      setHomeworkList(results);
+    } catch (e) {
+      toast.error(e?.response?.data?.message || "Failed to load homework");
+    } finally {
+      setListLoading(false);
+    }
+  }, [sectionMetaMap]);
+
+  const loadHomeworkList = useCallback(
+    async (classroomId) => {
+      try {
+        setListLoading(true);
+        const res = await getClassroomHomework(classroomId);
+        const arr = Array.isArray(res?.resources?.data)
+          ? res.resources.data
+          : Array.isArray(res?.data)
+          ? res.data
+          : [];
+        const meta = sectionMetaMap.get(String(classroomId));
+        const enriched = arr.map((item) => ({
+          ...item,
+          class_name: item.class_name || meta?.class_name,
+          section_name: item.section_name || meta?.section_name,
+          classroom_id: item.classroom_id || classroomId,
+        }));
+        setHomeworkList(enriched);
+      } catch (e) {
+        toast.error(e?.response?.data?.message || "Failed to load homework");
+      } finally {
+        setListLoading(false);
+      }
+    },
+    [sectionMetaMap]
+  );
+
   useEffect(() => {
     (async () => {
       try {
@@ -71,74 +152,21 @@ export default function Homework() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === "all") {
-      if (filterClassroomId) loadHomeworkList(filterClassroomId);
-      else loadAllHomework();
-    }
-  }, [activeTab, filterClassroomId]);
-
-  useEffect(() => {
-    if (activeTab === "all" && !filterClassroomId && classes.length) {
+    if (activeTab !== "all") return;
+    if (filterClassroomId) {
+      loadHomeworkList(filterClassroomId);
+    } else if (classes.length) {
       loadAllHomework();
     }
-  }, [classes]);
+  }, [activeTab, filterClassroomId, classes.length, loadAllHomework, loadHomeworkList]);
 
-  async function loadAllHomework() {
-    try {
-      setListLoading(true);
-      const allSections = classes.flatMap(c => (c.sections || []).map(s => ({
-        class_id: c.class_id,
-        class_name: c.class_name,
-        section_name: s.section_name,
-        classroom_id: s.classroom_id
-      })));
-
-      const results = [];
-      for (const sec of allSections) {
-        try {
-          const res = await getClassroomHomework(sec.classroom_id);
-          const arr = Array.isArray(res?.resources?.data)
-            ? res.resources.data
-            : Array.isArray(res?.data)
-            ? res.data
-            : [];
-          arr.forEach(item => {
-            results.push({
-              ...item,
-              class_name: item.class_name || sec.class_name,
-              section_name: item.section_name || sec.section_name,
-              classroom_id: item.classroom_id || sec.classroom_id,
-            });
-          });
-        } catch (e) {
-          console.debug("Failed to fetch homework for classroom", sec.classroom_id);
-        }
-      }
-      results.sort((a, b) => String(b.due_date || '').localeCompare(String(a.due_date || '')) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
-      setHomeworkList(results);
-    } catch (e) {
-      toast.error(e?.response?.data?.message || "Failed to load homework");
-    } finally {
-      setListLoading(false);
-    }
-  }
-
-  async function loadHomeworkList(classroomId) {
-    try {
-      setListLoading(true);
-      const res = await getClassroomHomework(classroomId);
-      const arr = Array.isArray(res?.resources?.data)
-        ? res.resources.data
-        : Array.isArray(res?.data)
-        ? res.data
-        : [];
-      setHomeworkList(arr);
-    } catch (e) {
-      toast.error(e?.response?.data?.message || "Failed to load homework");
-    } finally {
-      setListLoading(false);
-    }
-  }
+  const filteredHomeworkList = useMemo(() => {
+    if (!filterClassId || filterClassroomId) return homeworkList;
+    return homeworkList.filter((h) => {
+      const meta = sectionMetaMap.get(String(h.classroom_id));
+      return String(meta?.class_id ?? h.class_id ?? "") === String(filterClassId);
+    });
+  }, [homeworkList, filterClassId, filterClassroomId, sectionMetaMap]);
 
   function resetForm() {
     setForm({ title: "", description: "", due_date: "" });
@@ -166,7 +194,6 @@ export default function Homework() {
       if (classroomId) {
         setFilterClassId(String(classes.find(c => (c.sections||[]).some(s => String(s.classroom_id)===String(classroomId)))?.class_id || ""));
         setFilterClassroomId(String(classroomId));
-        loadHomeworkList(classroomId);
       }
     } catch (e) {
       toast.error(e?.response?.data?.message || "Failed to create homework");
@@ -174,10 +201,6 @@ export default function Homework() {
       setSubmitting(false);
     }
   }
-
-  const handleBack = () => {
-    navigate(-1);
-  };
 
   return (
     <div className="p-3 md:p-4 space-y-4 font-sans bg-[#F8FAFC] min-h-screen">
@@ -191,24 +214,24 @@ export default function Homework() {
         <div className="flex gap-1.5 bg-white p-0.5 rounded-lg shadow-sm border border-gray-200 w-full sm:w-auto">
           <button
             onClick={() => setActiveTab("add")}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition flex-1 sm:flex-none flex items-center justify-center gap-1.5 ${
+            className={`px-3.5 py-2 rounded-md text-sm font-medium transition flex-1 sm:flex-none flex items-center justify-center gap-1.5 ${
               activeTab === "add" 
                 ? "bg-[#f86730] text-white shadow-sm" 
                 : "text-gray-600 hover:bg-gray-100"
             }`}
           >
-            <Plus size={14} />
+            <Plus size={15} />
             Add Homework
           </button>
           <button
             onClick={() => setActiveTab("all")}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition flex-1 sm:flex-none flex items-center justify-center gap-1.5 ${
+            className={`px-3.5 py-2 rounded-md text-sm font-medium transition flex-1 sm:flex-none flex items-center justify-center gap-1.5 ${
               activeTab === "all" 
                 ? "bg-[#f86730] text-white shadow-sm" 
                 : "text-gray-600 hover:bg-gray-100"
             }`}
           >
-            <List size={14} />
+            <List size={15} />
             All Homework
           </button>
         </div>
@@ -218,15 +241,15 @@ export default function Homework() {
         <div className="bg-white rounded-xl shadow-sm border border-gray-200">
           {/* Form Header */}
           <div className="px-4 py-3 border-b border-gray-200">
-            <h2 className="text-sm font-semibold text-gray-700">Create New Homework</h2>
-            <p className="text-xs text-gray-500 mt-0.5">Fill in the details to assign homework to your students</p>
+            <h2 className="text-base font-semibold text-gray-800">Create New Homework</h2>
+            <p className="text-sm text-gray-500 mt-0.5">Fill in the details to assign homework to your students</p>
           </div>
 
           {/* Form Body */}
           <form className="p-4" onSubmit={handleCreate}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Class <span className="text-red-500">*</span>
                 </label>
                 <select
@@ -248,7 +271,7 @@ export default function Homework() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Section <span className="text-red-500">*</span>
                 </label>
                 <select
@@ -270,7 +293,7 @@ export default function Homework() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Subject <span className="text-red-500">*</span>
                 </label>
                 <select
@@ -289,7 +312,7 @@ export default function Homework() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Due Date <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -301,7 +324,7 @@ export default function Homework() {
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Title <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -314,7 +337,7 @@ export default function Homework() {
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Description <span className="text-red-500">*</span>
                 </label>
                 <textarea
@@ -368,10 +391,10 @@ export default function Homework() {
           <div className="px-4 py-3 border-b border-gray-200">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-gray-700">All Homework</h2>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {homeworkList.length > 0 
-                    ? `${homeworkList.length} homework assignments found` 
+                <h2 className="text-base font-semibold text-gray-800">All Homework</h2>
+                <p className="text-sm text-gray-500 mt-0.5">
+                  {filteredHomeworkList.length > 0 
+                    ? `${filteredHomeworkList.length} homework assignments found` 
                     : "No homework assignments"}
                 </p>
               </div>
@@ -382,7 +405,6 @@ export default function Homework() {
                   onChange={(e) => {
                     setFilterClassId(e.target.value);
                     setFilterClassroomId("");
-                    setHomeworkList([]);
                   }}
                 >
                   <option value="">All Classes</option>
@@ -423,17 +445,17 @@ export default function Homework() {
                 <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-[#f86730] border-t-transparent"></div>
                 <p className="mt-3 text-sm text-gray-500">Loading homework...</p>
               </div>
-            ) : homeworkList?.length > 0 ? (
+            ) : filteredHomeworkList?.length > 0 ? (
               <div className="divide-y divide-gray-100">
-                {homeworkList.map((h, idx) => (
-                  <div key={`${h.homework_id || idx}`} className="px-4 py-3 hover:bg-gray-50/80 transition">
+                {filteredHomeworkList.map((h, idx) => (
+                  <div key={`${h.homework_id || idx}`} className="px-4 py-3.5 hover:bg-gray-50/80 transition">
                     <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm md:text-base font-semibold text-gray-800 truncate">
+                          <h3 className="text-base font-semibold text-gray-800 truncate">
                             {h.title || h.homework_title}
                           </h3>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
                             {h.subject_name}
                           </span>
                         </div>
@@ -441,15 +463,15 @@ export default function Homework() {
                           {h.description || h.homework_description}
                         </p>
                         <div className="flex flex-wrap gap-2 mt-2">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-yellow-50 text-yellow-700 border border-yellow-200">
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-medium bg-yellow-50 text-yellow-700 border border-yellow-200">
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                             </svg>
                             Due: {h.due_date}
                           </span>
                           {h.class_name && h.section_name && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200">
-                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200">
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                               </svg>
                               {h.class_name} - {h.section_name}
@@ -468,8 +490,8 @@ export default function Homework() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                 </div>
-                <p className="text-sm font-medium text-gray-700">No homework found</p>
-                <p className="text-xs text-gray-500 mt-1">Create your first homework assignment</p>
+                <p className="text-base font-medium text-gray-700">No homework found</p>
+                <p className="text-sm text-gray-500 mt-1">Create your first homework assignment</p>
               </div>
             )}
           </div>

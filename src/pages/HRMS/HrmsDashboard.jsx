@@ -158,8 +158,8 @@ export default function HrmsDashboard() {
                     {attendanceToday.status || "Marked"}
                   </p>
                   <p className="text-[10px] text-gray-500 mt-1 font-mono">
-                    In: {formatTime(attendanceToday.punch_in) || "-"} | Out:{" "}
-                    {formatTime(attendanceToday.punch_out) || "-"}
+                    In: {formatTime(attendanceToday.first_check_in ?? attendanceToday.punch_in) || "-"} | Out:{" "}
+                    {formatTime(attendanceToday.last_check_out ?? attendanceToday.punch_out) || "-"}
                   </p>
                 </>
               ) : (

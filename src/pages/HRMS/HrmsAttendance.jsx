@@ -57,6 +57,26 @@ function trimTime(t) {
   return t.slice(0, 5);
 }
 
+// Format datetime/time string ("2026-12-14 17:36:23" -> "05:36 PM")
+function formatPunchTime(val) {
+  if (!val) return "--:--";
+  const match = String(val).trim().match(/(\d{2}):(\d{2})(?::\d{2})?/);
+  if (!match) return String(val);
+  const hour = parseInt(match[1], 10);
+  const minute = match[2];
+  const ampm = hour >= 12 ? "PM" : "AM";
+  const hr12 = hour % 12 || 12;
+  return `${String(hr12).padStart(2, "0")}:${minute} ${ampm}`;
+}
+
+function formatWorkMinutes(mins) {
+  const n = Number(mins);
+  if (!n || n <= 0) return "-";
+  const h = Math.floor(n / 60);
+  const m = n % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
 export default function HrmsAttendance() {
   const [activeTab, setActiveTab] = useState("LOGS"); // 'LOGS' | 'DUTIES' | 'PROXIES' | 'SHIFT'
   const today = new Date();
@@ -352,47 +372,67 @@ export default function HrmsAttendance() {
                       <th className="p-3">Date</th>
                       <th className="p-3">Punch In</th>
                       <th className="p-3">Punch Out</th>
+                      <th className="p-3">Work Hours</th>
                       <th className="p-3">Late Mins</th>
                       <th className="p-3">Status</th>
                       <th className="p-3">Remarks</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {logs.map((log, idx) => (
-                      <tr key={idx} className="hover:bg-gray-50">
-                        <td className="p-3 font-semibold text-gray-900">
-                          {formatDate(
-                            log.attendance_date || log.date || log.log_date
-                          )}
-                        </td>
-                        <td className="p-3 text-gray-700 font-mono">
-                          {log.punch_in || "--:--"}
-                        </td>
-                        <td className="p-3 text-gray-700 font-mono">
-                          {log.punch_out || "--:--"}
-                        </td>
-                        <td className="p-3">
-                          {log.late_minutes > 0 ? (
-                            <span className="text-rose-600 font-bold">
-                              +{log.late_minutes} m
-                            </span>
-                          ) : (
-                            <span className="text-gray-400">0</span>
-                          )}
-                        </td>
-                        <td className="p-3">
-                          <span className={getStatusBadge(log.status || "PRESENT")}>
-                            {(log.status || "PRESENT")
+                    {logs.map((log, idx) => {
+                      const penalty =
+                        log.penalty_applied && log.penalty_applied !== "NONE"
+                          ? String(log.penalty_applied)
                               .replace(/_/g, " ")
                               .toLowerCase()
-                              .replace(/\b\w/g, (char) => char.toUpperCase())}
-                          </span>
-                        </td>
-                        <td className="p-3 text-gray-500">
-                          {log.remarks || "-"}
-                        </td>
-                      </tr>
-                    ))}
+                              .replace(/\b\w/g, (c) => c.toUpperCase())
+                          : null;
+                      return (
+                        <tr key={log.attendance_date || idx} className="hover:bg-gray-50">
+                          <td className="p-3 font-semibold text-gray-900 whitespace-nowrap">
+                            {formatDate(
+                              log.attendance_date || log.date || log.log_date
+                            )}
+                          </td>
+                          <td className="p-3 text-gray-700 font-mono whitespace-nowrap">
+                            {formatPunchTime(log.first_check_in)}
+                          </td>
+                          <td className="p-3 text-gray-700 font-mono whitespace-nowrap">
+                            {formatPunchTime(log.last_check_out)}
+                          </td>
+                          <td className="p-3 text-gray-700 whitespace-nowrap">
+                            {formatWorkMinutes(log.total_work_minutes)}
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            {log.late_minutes > 0 ? (
+                              <span className="text-rose-600 font-bold">
+                                +{log.late_minutes} m
+                              </span>
+                            ) : (
+                              <span className="text-gray-400">0</span>
+                            )}
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <div className="flex flex-col items-start gap-1">
+                              <span className={getStatusBadge(log.status || "PRESENT")}>
+                                {(log.status || "PRESENT")
+                                  .replace(/_/g, " ")
+                                  .toLowerCase()
+                                  .replace(/\b\w/g, (char) => char.toUpperCase())}
+                              </span>
+                              {penalty && (
+                                <span className="text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                                  {penalty}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="p-3 text-gray-500">
+                            {log.remarks || "-"}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
