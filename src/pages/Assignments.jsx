@@ -16,6 +16,20 @@ const levelOptions = [
   { value: "individual", label: "Individual" },
 ];
 
+function getTodayDateISO() {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function toISODate(val) {
+  if (!val) return "";
+  const match = String(val).match(/^\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : "";
+}
+
 export default function Assignments() {
   const [activeTab, setActiveTab] = useState("add");
 
@@ -40,6 +54,7 @@ export default function Assignments() {
   const [assignments, setAssignments] = useState([]);
   const [filterClassId, setFilterClassId] = useState("");
   const [filterClassroomId, setFilterClassroomId] = useState("");
+  const [filterDate, setFilterDate] = useState("");
   const [updatingStudentId, setUpdatingStudentId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [expanded, setExpanded] = useState(new Set());
@@ -195,7 +210,7 @@ export default function Assignments() {
       const body = {
         assignment_status: nextStatus,
         remark,
-        finish_date: nextStatus === "Finish" ? new Date().toISOString() : null,
+        finish_date: getTodayDateISO(),
       };
       await updateStudentAssignmentStatus(student_assignment_id, body);
       toast.success("Status updated");
@@ -245,9 +260,12 @@ export default function Assignments() {
       const matchesClass = filterClassId
         ? String(classIdForAssignment) === String(filterClassId)
         : true;
-      return matchesSearch && matchesSection && matchesClass;
+      const matchesDate = filterDate
+        ? toISODate(a.due_date) === filterDate
+        : true;
+      return matchesSearch && matchesSection && matchesClass && matchesDate;
     });
-  }, [assignments, search, filterClassId, filterClassroomId, classroomToClassMap]);
+  }, [assignments, search, filterClassId, filterClassroomId, filterDate, classes]);
 
   function toggleExpand(id) {
     setExpanded((prev) => {
@@ -492,14 +510,48 @@ export default function Assignments() {
                     : "No assignments"}
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                 <input
                   type="text"
                   placeholder="Search assignments..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="flex-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] transition"
+                  className="flex-1 sm:flex-initial min-w-[160px] rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] transition"
                 />
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={filterDate}
+                    onChange={(e) => setFilterDate(e.target.value)}
+                    aria-label="Filter by due date"
+                    title="Filter by due date"
+                    className="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = getTodayDateISO();
+                      setFilterDate((prev) => (prev === today ? "" : today));
+                    }}
+                    className={`px-2.5 py-1.5 rounded-md text-xs font-medium border transition ${filterDate === getTodayDateISO()
+                        ? "bg-[#f86730] text-white border-[#f86730]"
+                        : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                      }`}
+                  >
+                    Today
+                  </button>
+                  {filterDate && (
+                    <button
+                      type="button"
+                      onClick={() => setFilterDate("")}
+                      title="Clear date filter"
+                      aria-label="Clear date filter"
+                      className="p-1.5 rounded-md border border-gray-300 text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition bg-white"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
                 <select
                   className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] transition"
                   value={filterClassId}
@@ -656,8 +708,8 @@ export default function Assignments() {
                                         disabled={updatingStudentId === s.student_assignment_id || s.assignment_status === "Finish"}
                                         onClick={() => handleUpdateStudentStatus(s.student_assignment_id, "Pending")}
                                         className={`px-3 py-1.5 rounded-md text-xs font-medium border transition ${updatingStudentId === s.student_assignment_id || s.assignment_status === "Finish"
-                                            ? "bg-gray-200 text-gray-400 cursor-not-allowed"
-                                            : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
+                                          ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                                          : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
                                           }`}
                                         title={s.assignment_status === "Finish" ? "Student has already finished this assignment" : "Mark as pending"}
                                       >

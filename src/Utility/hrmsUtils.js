@@ -18,9 +18,14 @@ export function getStatusBadge(status) {
     "SUBMITTED",
     "IN_PROGRESS",
     "SELF_PENDING",
-    "SELF_SUBMITTED"
+    "SELF_SUBMITTED",
+    "INCOMPLETE"
   ].includes(s)) {
     return `${base} bg-amber-50 text-amber-800 border-amber-200`;
+  }
+  // Blue
+  if (["ON_LEAVE", "ON_DUTY"].includes(s)) {
+    return `${base} bg-blue-50 text-blue-800 border-blue-200`;
   }
   // Rose / Red
   if (["REJECTED", "CANCELLED", "CANCELED", "ABSENT", "TERMINATED"].includes(s)) {
@@ -53,13 +58,15 @@ export function formatDate(value) {
 // Time -> "08:30 AM"
 export function formatTime(value) {
   if (!value) return "-";
-  if (typeof value === "string" && value.includes(":") && !value.includes("T")) {
-    const parts = value.split(":");
-    const hour = parseInt(parts[0], 10);
-    const minute = parts[1];
-    const ampm = hour >= 12 ? "PM" : "AM";
-    const hr12 = hour % 12 || 12;
-    return `${hr12}:${minute} ${ampm}`;
+  if (typeof value === "string") {
+    const match = value.trim().match(/(?:^|\s|T)(\d{1,2}):(\d{2})(?::\d{2})?/);
+    if (match) {
+      const hour = parseInt(match[1], 10);
+      const minute = match[2];
+      const ampm = hour >= 12 ? "PM" : "AM";
+      const hr12 = hour % 12 || 12;
+      return `${hr12}:${minute} ${ampm}`;
+    }
   }
   const d = new Date(value);
   if (isNaN(d)) return String(value);
