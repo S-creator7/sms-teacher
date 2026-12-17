@@ -183,8 +183,8 @@ export default function Activities() {
         {/* Classrooms Section */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200">
           <div className="px-4 py-3 border-b border-gray-200">
-            <div className="text-sm font-semibold text-gray-700">Classrooms</div>
-            <div className="text-xs text-gray-500 mt-0.5">Select a class to view activities</div>
+            <div className="text-base font-semibold text-gray-800">Classrooms</div>
+            <div className="text-sm text-gray-500 mt-0.5">Select a class to view activities</div>
           </div>
           <div className="p-4">
             {classesLoading ? (
@@ -197,14 +197,14 @@ export default function Activities() {
                     <button
                       key={c.classroom_id}
                       onClick={() => setSelectedClassroom(c)}
-                      className={`shrink-0 px-3 py-1.5 rounded-full border text-xs transition ${
+                      className={`shrink-0 px-3.5 py-2 rounded-full border text-sm transition ${
                         active
                           ? "bg-[#f86730] text-white border-[#f86730] shadow-sm"
                           : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                       }`}
                     >
                       <span className="font-medium">{c.class_name} - {c.section_name}</span>
-                      <span className="ml-1.5 text-[10px] opacity-80">{c.total_activities} Activities</span>
+                      <span className="ml-1.5 text-xs opacity-85">{c.total_activities} Activities</span>
                     </button>
                   );
                 })}
@@ -217,17 +217,17 @@ export default function Activities() {
 
         {/* Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="bg-white rounded-lg border border-gray-200 p-3 shadow-sm">
-            <div className="text-xs text-gray-500 font-medium">Total Activities</div>
-            <div className="text-xl font-bold text-gray-800 mt-0.5">{summary.total}</div>
+          <div className="bg-white rounded-lg border border-gray-200 p-3.5 shadow-sm">
+            <div className="text-sm text-gray-500 font-medium">Total Activities</div>
+            <div className="text-2xl font-bold text-gray-800 mt-1">{summary.total}</div>
           </div>
-          <div className="bg-white rounded-lg border border-gray-200 p-3 shadow-sm">
-            <div className="text-xs text-gray-500 font-medium">Unique Students</div>
-            <div className="text-xl font-bold text-gray-800 mt-0.5">{summary.uniqueStudents}</div>
+          <div className="bg-white rounded-lg border border-gray-200 p-3.5 shadow-sm">
+            <div className="text-sm text-gray-500 font-medium">Unique Students</div>
+            <div className="text-2xl font-bold text-gray-800 mt-1">{summary.uniqueStudents}</div>
           </div>
-          <div className="bg-white rounded-lg border border-gray-200 p-3 shadow-sm">
-            <div className="text-xs text-gray-500 font-medium">Latest Assigned</div>
-            <div className="text-sm font-semibold text-gray-800 mt-0.5">{summary.lastAssigned ? new Date(summary.lastAssigned).toLocaleString() : "-"}</div>
+          <div className="bg-white rounded-lg border border-gray-200 p-3.5 shadow-sm">
+            <div className="text-sm text-gray-500 font-medium">Latest Assigned</div>
+            <div className="text-base font-semibold text-gray-800 mt-1">{summary.lastAssigned ? new Date(summary.lastAssigned).toLocaleString() : "-"}</div>
           </div>
         </div>
 
@@ -236,10 +236,10 @@ export default function Activities() {
           <div className="px-4 py-3 border-b border-gray-200">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold text-gray-700">
+                <div className="text-base font-semibold text-gray-800">
                   {selectedClassroom ? `Classroom Activities - ${selectedClassroom.class_name} ${selectedClassroom.section_name}` : "Select a class to view activities"}
                 </div>
-                <div className="text-xs text-gray-500 mt-0.5">
+                <div className="text-sm text-gray-500 mt-0.5">
                   {selectedClassroom && `${total} activities found`}
                 </div>
               </div>
@@ -301,35 +301,35 @@ export default function Activities() {
             ) : total ? (
               <>
                 <div className="hidden md:block overflow-x-auto">
-                  <table className="min-w-full text-xs">
+                  <table className="min-w-full text-sm">
                     <thead className="bg-gray-50 sticky top-0 z-10">
                       <tr>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Student</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Admission</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Title</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Type</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Session</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Participation</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Achievement</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Role</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Status</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Assigned</th>
-                        <th className="text-left px-3 py-2 font-semibold text-gray-700">Action</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Student</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Admission</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Title</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Type</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Session</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Participation</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Achievement</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Role</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Status</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Assigned</th>
+                        <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Action</th>
                       </tr>
                     </thead>
                     <tbody>
                       {paginatedActivities.map((a, idx) => (
                         <tr key={`${a.activity_id}-${idx}`} className={idx % 2 === 1 ? "bg-gray-50/50" : "bg-white"}>
-                          <td className="px-3 py-2">{a.student_name}</td>
-                          <td className="px-3 py-2">{a.admission_number}</td>
-                          <td className="px-3 py-2">{a.title}</td>
-                          <td className="px-3 py-2">{a.activity_type}</td>
-                          <td className="px-3 py-2">{a.session_name || "-"}</td>
-                          <td className="px-3 py-2">{a.participation_date || "-"}</td>
-                          <td className="px-3 py-2">{a.achievement || "-"}</td>
-                          <td className="px-3 py-2">{a.role || "-"}</td>
-                          <td className="px-3 py-2">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                          <td className="px-3 py-2.5 text-gray-800">{a.student_name}</td>
+                          <td className="px-3 py-2.5 text-gray-700">{a.admission_number}</td>
+                          <td className="px-3 py-2.5 text-gray-800">{a.title}</td>
+                          <td className="px-3 py-2.5 text-gray-700">{a.activity_type}</td>
+                          <td className="px-3 py-2.5 text-gray-700">{a.session_name || "-"}</td>
+                          <td className="px-3 py-2.5 text-gray-700">{a.participation_date || "-"}</td>
+                          <td className="px-3 py-2.5 text-gray-700">{a.achievement || "-"}</td>
+                          <td className="px-3 py-2.5 text-gray-700">{a.role || "-"}</td>
+                          <td className="px-3 py-2.5">
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                               a.statusLabel === "Active" 
                                 ? "bg-green-100 text-green-700" 
                                 : "bg-gray-100 text-gray-700"
@@ -337,11 +337,11 @@ export default function Activities() {
                               {a.statusLabel}
                             </span>
                           </td>
-                          <td className="px-3 py-2">{a.assigned_date ? new Date(a.assigned_date).toLocaleString() : "-"}</td>
-                          <td className="px-3 py-2">
+                          <td className="px-3 py-2.5 text-gray-700">{a.assigned_date ? new Date(a.assigned_date).toLocaleString() : "-"}</td>
+                          <td className="px-3 py-2.5">
                             <button
                               onClick={() => openStudentHistory({ student_id: a.student_id, student_name: a.student_name })}
-                              className="px-2.5 py-1 rounded-md text-[10px] font-medium border bg-white hover:bg-gray-50 transition"
+                              className="px-3 py-1.5 rounded-md text-xs font-medium border bg-white hover:bg-gray-50 transition whitespace-nowrap"
                             >
                               View History
                             </button>
@@ -355,13 +355,13 @@ export default function Activities() {
                 {/* Mobile Cards */}
                 <div className="md:hidden space-y-3">
                   {paginatedActivities.map((a, idx) => (
-                    <div key={`${a.activity_id}-${idx}`} className="rounded-lg border border-gray-200 p-3 bg-white">
+                    <div key={`${a.activity_id}-${idx}`} className="rounded-lg border border-gray-200 p-3.5 bg-white">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <div className="font-semibold text-sm text-gray-800">{a.student_name}</div>
-                          <div className="text-xs text-gray-600">Admission: {a.admission_number}</div>
+                          <div className="font-semibold text-base text-gray-800">{a.student_name}</div>
+                          <div className="text-sm text-gray-600">Admission: {a.admission_number}</div>
                         </div>
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                           a.statusLabel === "Active" 
                             ? "bg-green-100 text-green-700" 
                             : "bg-gray-100 text-gray-700"
@@ -369,7 +369,7 @@ export default function Activities() {
                           {a.statusLabel}
                         </span>
                       </div>
-                      <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs">
+                      <div className="mt-2.5 grid grid-cols-2 gap-2 text-sm text-gray-800">
                         <div><span className="text-gray-500">Title:</span> {a.title}</div>
                         <div><span className="text-gray-500">Type:</span> {a.activity_type}</div>
                         <div><span className="text-gray-500">Session:</span> {a.session_name || "-"}</div>
@@ -381,7 +381,7 @@ export default function Activities() {
                       <div className="mt-3">
                         <button
                           onClick={() => openStudentHistory({ student_id: a.student_id, student_name: a.student_name })}
-                          className="w-full px-3 py-1.5 rounded-md text-xs font-medium border bg-white hover:bg-gray-50 transition"
+                          className="w-full px-3 py-2 rounded-md text-sm font-medium border bg-white hover:bg-gray-50 transition"
                         >
                           View Student History
                         </button>
@@ -392,7 +392,7 @@ export default function Activities() {
 
                 {/* Pagination */}
                 <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-gray-100">
-                  <div className="text-xs text-gray-600">
+                  <div className="text-sm text-gray-600">
                     {(() => {
                       const start = (page - 1) * pageSize + 1;
                       const end = Math.min(page * pageSize, total);
@@ -403,7 +403,7 @@ export default function Activities() {
                     <button
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                       disabled={page === 1}
-                      className={`px-3 py-1.5 rounded-md border text-xs transition ${
+                      className={`px-3 py-1.5 rounded-md border text-sm transition ${
                         page === 1 
                           ? "text-gray-300 border-gray-200 cursor-not-allowed" 
                           : "hover:bg-gray-50 border-gray-300"
@@ -414,7 +414,7 @@ export default function Activities() {
                     <button
                       onClick={() => setPage((p) => (p * pageSize < total ? p + 1 : p))}
                       disabled={page * pageSize >= total}
-                      className={`px-3 py-1.5 rounded-md border text-xs transition ${
+                      className={`px-3 py-1.5 rounded-md border text-sm transition ${
                         page * pageSize >= total 
                           ? "text-gray-300 border-gray-200 cursor-not-allowed" 
                           : "hover:bg-gray-50 border-gray-300"
@@ -439,7 +439,7 @@ export default function Activities() {
           <div className="relative bg-white rounded-xl shadow-xl w-full max-w-3xl mx-4 p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-base font-semibold text-gray-800">Student Activities</h3>
+                <h3 className="text-lg font-semibold text-gray-800">Student Activities</h3>
                 <p className="text-sm text-gray-600 mt-0.5">{studentMeta?.student_name}</p>
               </div>
               <button
@@ -457,30 +457,30 @@ export default function Activities() {
                   <p className="ml-3 text-sm text-gray-500">Loading student activities...</p>
                 </div>
               ) : studentActivities?.length ? (
-                <table className="min-w-full text-xs">
+                <table className="min-w-full text-sm">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="text-left px-3 py-2 font-semibold text-gray-700">Title</th>
-                      <th className="text-left px-3 py-2 font-semibold text-gray-700">Type</th>
-                      <th className="text-left px-3 py-2 font-semibold text-gray-700">Session</th>
-                      <th className="text-left px-3 py-2 font-semibold text-gray-700">Participation</th>
-                      <th className="text-left px-3 py-2 font-semibold text-gray-700">Achievement</th>
-                      <th className="text-left px-3 py-2 font-semibold text-gray-700">Role</th>
-                      <th className="text-left px-3 py-2 font-semibold text-gray-700">Status</th>
-                      <th className="text-left px-3 py-2 font-semibold text-gray-700">Assigned</th>
+                      <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Title</th>
+                      <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Type</th>
+                      <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Session</th>
+                      <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Participation</th>
+                      <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Achievement</th>
+                      <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Role</th>
+                      <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Status</th>
+                      <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Assigned</th>
                     </tr>
                   </thead>
                   <tbody>
                     {studentActivities.map((sa, idx) => (
                       <tr key={`${sa.activity_id}-${idx}`} className={idx % 2 === 1 ? "bg-gray-50/50" : "bg-white"}>
-                        <td className="px-3 py-2">{sa.title}</td>
-                        <td className="px-3 py-2">{sa.activity_type}</td>
-                        <td className="px-3 py-2">{sa.session_name || "-"}</td>
-                        <td className="px-3 py-2">{sa.participation_date || "-"}</td>
-                        <td className="px-3 py-2">{sa.achievement || "-"}</td>
-                        <td className="px-3 py-2">{sa.role || "-"}</td>
-                        <td className="px-3 py-2">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                        <td className="px-3 py-2.5 text-gray-800">{sa.title}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{sa.activity_type}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{sa.session_name || "-"}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{sa.participation_date || "-"}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{sa.achievement || "-"}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{sa.role || "-"}</td>
+                        <td className="px-3 py-2.5">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                             String(sa.activity_status) === "1" || sa.activity_status === 1
                               ? "bg-green-100 text-green-700"
                               : "bg-gray-100 text-gray-700"
@@ -488,7 +488,7 @@ export default function Activities() {
                             {String(sa.activity_status) === "1" || sa.activity_status === 1 ? "Active" : sa.activity_status || "-"}
                           </span>
                         </td>
-                        <td className="px-3 py-2">{sa.assigned_date ? new Date(sa.assigned_date).toLocaleString() : "-"}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{sa.assigned_date ? new Date(sa.assigned_date).toLocaleString() : "-"}</td>
                       </tr>
                     ))}
                   </tbody>
