@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getTeacherExams } from "../Utility/examApi";
+import { getTeacherExams, getExamResultsList } from "../Utility/examApi";
 import { getTeacherClassrooms } from "../Utility/dashboardApi";
 
 function formatDate(dt) {
@@ -85,7 +85,7 @@ export default function Exams() {
     try {
       const limitR = 100; let p = 1; let totalPages = 1; const s = new Set();
       do {
-        const r = await (await import("../Utility/examApi")).getExamResultsList({ page: p, limit: limitR });
+        const r = await getExamResultsList({ page: p, limit: limitR });
         const list = Array.isArray(r?.resources?.data) ? r.resources.data : [];
         for (const row of list) if (row?.scheduler_id != null) s.add(Number(row.scheduler_id));
         const pg = r?.resources?.pagination; totalPages = Math.max(1, Number(pg?.total_pages || 1)); p += 1;

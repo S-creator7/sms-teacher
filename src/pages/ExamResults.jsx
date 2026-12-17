@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { getExamResultsList, getTeacherExams } from "../Utility/examApi";
 
 export default function ExamResults() {
@@ -7,7 +7,6 @@ export default function ExamResults() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [items, setItems] = useState([]);
-  const [page, setPage] = useState(1);
   const [limit] = useState(10);
   const [schedulerId, setSchedulerId] = useState("");
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 10, total_pages: 1 });
@@ -39,7 +38,7 @@ export default function ExamResults() {
     return { total: arr.length, graded: graded.length, pending, avg, max, min, passRate };
   }, [filtered]);
 
-  async function load(p = page) {
+  const load = useCallback(async (p = 1) => {
     try {
       setLoading(true);
       setError("");
@@ -75,45 +74,62 @@ export default function ExamResults() {
     } finally {
       setLoading(false);
     }
-  }
-  useEffect(() => { load(1); setPage(1); }, [schedulerId, limit]);
+  }, [limit, schedulerId]);
 
   useEffect(() => {
+    load(1);
+  }, [load]);
+
+  useEffect(() => {
+    let mounted = true;
     (async () => {
       try {
-        const schedSet = new Set();
-        const schedMeta = new Map();
-        const resLimit = 100;
-        let rPage = 1;
-        let rTotalPages = 1;
-        do {
-          const r = await getExamResultsList({ page: rPage, limit: resLimit });
-          const results = Array.isArray(r?.resources?.data) ? r.resources.data : [];
-          for (const row of results) {
-            if (row?.scheduler_id != null) {
-              schedSet.add(row.scheduler_id);
-              if (!schedMeta.has(row.scheduler_id)) schedMeta.set(row.scheduler_id, { exam_date: row.exam_date });
+        const fetchResultPages = async () => {
+          const schedSet = new Set();
+          const schedMeta = new Map();
+          const resLimit = 100;
+          let rPage = 1;
+          let rTotalPages = 1;
+          do {
+            const r = await getExamResultsList({ page: rPage, limit: resLimit });
+            const results = Array.isArray(r?.resources?.data) ? r.resources.data : [];
+            for (const row of results) {
+              if (row?.scheduler_id != null) {
+                schedSet.add(row.scheduler_id);
+                if (!schedMeta.has(row.scheduler_id)) schedMeta.set(row.scheduler_id, { exam_date: row.exam_date });
+              }
             }
-          }
-          const pg = r?.resources?.pagination;
-          rTotalPages = Math.max(1, Number(pg?.total_pages || 1));
-          rPage += 1;
-        } while (rPage <= rTotalPages && rPage <= 5);
+            const pg = r?.resources?.pagination;
+            rTotalPages = Math.max(1, Number(pg?.total_pages || 1));
+            rPage += 1;
+          } while (mounted && rPage <= rTotalPages && rPage <= 5);
+          return { schedSet, schedMeta };
+        };
 
-        const examBySid = new Map();
-        const exLimit = 100;
-        let ePage = 1;
-        let eTotalPages = 1;
-        do {
-          const ex = await getTeacherExams({ filter: 'past', page: ePage, limit: exLimit });
-          const exams = Array.isArray(ex?.resources?.data?.exams) ? ex.resources.data.exams : [];
-          for (const e of exams) {
-            if (e?.scheduler_id != null) examBySid.set(e.scheduler_id, e);
-          }
-          const pg = ex?.resources?.data?.pagination;
-          eTotalPages = Math.max(1, Number(pg?.total_pages || 1));
-          ePage += 1;
-        } while (ePage <= eTotalPages && ePage <= 5);
+        const fetchPastExamPages = async () => {
+          const examBySid = new Map();
+          const exLimit = 100;
+          let ePage = 1;
+          let eTotalPages = 1;
+          do {
+            const ex = await getTeacherExams({ filter: 'past', page: ePage, limit: exLimit });
+            const exams = Array.isArray(ex?.resources?.data?.exams) ? ex.resources.data.exams : [];
+            for (const e of exams) {
+              if (e?.scheduler_id != null) examBySid.set(e.scheduler_id, e);
+            }
+            const pg = ex?.resources?.data?.pagination;
+            eTotalPages = Math.max(1, Number(pg?.total_pages || 1));
+            ePage += 1;
+          } while (mounted && ePage <= eTotalPages && ePage <= 5);
+          return examBySid;
+        };
+
+        const [{ schedSet, schedMeta }, examBySid] = await Promise.all([
+          fetchResultPages(),
+          fetchPastExamPages(),
+        ]);
+
+        if (!mounted) return;
 
         const options = Array.from(schedSet).map((sid) => {
           const e = examBySid.get(sid);
@@ -136,8 +152,13 @@ export default function ExamResults() {
         });
 
         setExamOptions(options);
-      } catch (error) { console.log(error) }
+      } catch (err) {
+        console.log(err);
+      }
     })();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const handleBack = () => {
@@ -161,7 +182,7 @@ export default function ExamResults() {
             </button>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Exam Results</h1>
-              <p className="text-xs text-gray-500 mt-0.5">Overview of exam results</p>
+              <p className="text-sm text-gray-500 mt-0.5">Overview of exam results</p>
             </div>
           </div>
         </div>
@@ -212,7 +233,7 @@ export default function ExamResults() {
                   const url = base
                     ? `${base.replace(/\/$/, '')}/results?${query}`
                     : `/results/${schedulerId}`; 
-                  window.open(url, "_blank");
+                  window.open(url, "_blank", "noopener,noreferrer");
                 }}
               >
                 Open Report
@@ -222,51 +243,51 @@ export default function ExamResults() {
 
           <div className="p-4">
             {error && (
-              <div className="mb-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">{error}</div>
+              <div className="mb-3 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-800">{error}</div>
             )}
 
             {/* Analytics Cards */}
             {analytics && (
-              <div className="mb-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200">
-                  <div className="text-xs text-gray-500 font-medium">Total</div>
-                  <div className="text-base font-bold text-gray-900">{analytics.total}</div>
+              <div className="mb-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+                <div className="p-3 rounded-lg bg-gray-50 border border-gray-200">
+                  <div className="text-sm text-gray-500 font-medium">Total</div>
+                  <div className="text-xl font-bold text-gray-900 mt-0.5">{analytics.total}</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200">
-                  <div className="text-xs text-gray-500 font-medium">Graded</div>
-                  <div className="text-base font-bold text-gray-900">{analytics.graded}</div>
+                <div className="p-3 rounded-lg bg-gray-50 border border-gray-200">
+                  <div className="text-sm text-gray-500 font-medium">Graded</div>
+                  <div className="text-xl font-bold text-gray-900 mt-0.5">{analytics.graded}</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200">
-                  <div className="text-xs text-gray-500 font-medium">Pending</div>
-                  <div className="text-base font-bold text-gray-900">{analytics.pending}</div>
+                <div className="p-3 rounded-lg bg-gray-50 border border-gray-200">
+                  <div className="text-sm text-gray-500 font-medium">Pending</div>
+                  <div className="text-xl font-bold text-gray-900 mt-0.5">{analytics.pending}</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200">
-                  <div className="text-xs text-gray-500 font-medium">Avg Marks</div>
-                  <div className="text-base font-bold text-gray-900">{analytics.avg}</div>
+                <div className="p-3 rounded-lg bg-gray-50 border border-gray-200">
+                  <div className="text-sm text-gray-500 font-medium">Avg Marks</div>
+                  <div className="text-xl font-bold text-gray-900 mt-0.5">{analytics.avg}</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200">
-                  <div className="text-xs text-gray-500 font-medium">Highest</div>
-                  <div className="text-base font-bold text-gray-900">{analytics.max ?? '-'}</div>
+                <div className="p-3 rounded-lg bg-gray-50 border border-gray-200">
+                  <div className="text-sm text-gray-500 font-medium">Highest</div>
+                  <div className="text-xl font-bold text-gray-900 mt-0.5">{analytics.max ?? '-'}</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-gray-50 border border-gray-200">
-                  <div className="text-xs text-gray-500 font-medium">Pass Rate</div>
-                  <div className="text-base font-bold text-gray-900">{analytics.passRate}%</div>
+                <div className="p-3 rounded-lg bg-gray-50 border border-gray-200">
+                  <div className="text-sm text-gray-500 font-medium">Pass Rate</div>
+                  <div className="text-xl font-bold text-gray-900 mt-0.5">{analytics.passRate}%</div>
                 </div>
               </div>
             )}
 
             {/* Table */}
             <div className="overflow-x-auto">
-              <table className="min-w-full text-xs">
+              <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 text-gray-700">
                   <tr>
-                    <th className="text-left px-3 py-2 font-semibold">Student</th>
-                    <th className="text-left px-3 py-2 font-semibold">Roll No</th>
-                    <th className="text-left px-3 py-2 font-semibold">Exam Date</th>
-                    <th className="text-left px-3 py-2 font-semibold">Obtained</th>
-                    <th className="text-left px-3 py-2 font-semibold">Total</th>
-                    <th className="text-left px-3 py-2 font-semibold">Pass</th>
-                    <th className="text-left px-3 py-2 font-semibold">Status</th>
+                    <th className="text-left px-3 py-2.5 font-semibold whitespace-nowrap">Student</th>
+                    <th className="text-left px-3 py-2.5 font-semibold whitespace-nowrap">Roll No</th>
+                    <th className="text-left px-3 py-2.5 font-semibold whitespace-nowrap">Exam Date</th>
+                    <th className="text-left px-3 py-2.5 font-semibold whitespace-nowrap">Obtained</th>
+                    <th className="text-left px-3 py-2.5 font-semibold whitespace-nowrap">Total</th>
+                    <th className="text-left px-3 py-2.5 font-semibold whitespace-nowrap">Pass</th>
+                    <th className="text-left px-3 py-2.5 font-semibold whitespace-nowrap">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -274,7 +295,7 @@ export default function ExamResults() {
                     [...Array(7)].map((_, i) => (
                       <tr key={i} className="animate-pulse odd:bg-white even:bg-gray-50">
                         {Array.from({ length: 7 }).map((__, j) => (
-                          <td key={j} className="px-3 py-2.5"><div className="h-3.5 bg-gray-100 rounded"/></td>
+                          <td key={j} className="px-3 py-2.5"><div className="h-4 bg-gray-100 rounded"/></td>
                         ))}
                       </tr>
                     ))
@@ -285,14 +306,14 @@ export default function ExamResults() {
                   ) : (
                     filtered.map((e) => (
                       <tr key={e.result_id} className="hover:bg-gray-50/80 transition odd:bg-white even:bg-gray-50">
-                        <td className="px-3 py-2 font-medium text-gray-900">{e.student_name}</td>
-                        <td className="px-3 py-2 text-gray-700">{e.roll_number}</td>
-                        <td className="px-3 py-2 text-gray-700">{e.exam_date}</td>
-                        <td className="px-3 py-2 font-semibold text-gray-900">{e.obtained_marks}</td>
-                        <td className="px-3 py-2 text-gray-700">{e.total_marks}</td>
-                        <td className="px-3 py-2 text-gray-700">{e.pass_marks}</td>
-                        <td className="px-3 py-2">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                        <td className="px-3 py-2.5 font-medium text-gray-900">{e.student_name}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{e.roll_number}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{e.exam_date}</td>
+                        <td className="px-3 py-2.5 font-semibold text-gray-900">{e.obtained_marks}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{e.total_marks}</td>
+                        <td className="px-3 py-2.5 text-gray-700">{e.pass_marks}</td>
+                        <td className="px-3 py-2.5">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${
                             e.is_passed === 1 
                               ? "bg-green-100 text-green-700 border-green-200" 
                               : "bg-red-100 text-red-700 border-red-200"
@@ -309,21 +330,21 @@ export default function ExamResults() {
 
             {/* Pagination */}
             <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-gray-100">
-              <div className="text-xs text-gray-600">
+              <div className="text-sm text-gray-600">
                 Page {pagination.page} of {pagination.total_pages} • Total {pagination.total}
               </div>
               <div className="flex gap-1.5">
                 <button
-                  className="px-3 py-1.5 rounded-md border border-gray-300 text-xs bg-white hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-3 py-1.5 rounded-md border border-gray-300 text-sm bg-white hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   disabled={loading || pagination.page <= 1}
-                  onClick={() => { const p = pagination.page - 1; setPage(p); load(p); }}
+                  onClick={() => load(pagination.page - 1)}
                 >
                   Previous
                 </button>
                 <button
-                  className="px-3 py-1.5 rounded-md border border-gray-300 text-xs bg-white hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-3 py-1.5 rounded-md border border-gray-300 text-sm bg-white hover:bg-gray-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   disabled={loading || pagination.page >= pagination.total_pages}
-                  onClick={() => { const p = pagination.page + 1; setPage(p); load(p); }}
+                  onClick={() => load(pagination.page + 1)}
                 >
                   Next
                 </button>
