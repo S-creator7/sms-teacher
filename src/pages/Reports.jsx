@@ -35,6 +35,7 @@ function formatDateTimeParts(dt) {
 export default function Reports() {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -241,28 +242,67 @@ export default function Reports() {
     }
   }
 
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds]);
+
   async function doGenerate() {
     setError("");
     setSuccess("");
+    if (cooldownSeconds > 0) {
+      setError(`Please wait ${cooldownSeconds}s before generating reports again.`);
+      return;
+    }
     if (!validateForm()) return;
+
+    const uniqueSchedulerIds = [...new Set(selectedSchedulerIds.map(Number).filter(Boolean))];
+    const uniqueStudentIds = [...new Set(selectedStudentIds.map(Number).filter(Boolean))];
+    if (uniqueSchedulerIds.length > 20) {
+      setError("Maximum 20 exam schedules allowed per request.");
+      return;
+    }
+    if (uniqueStudentIds.length > 50) {
+      setError("Maximum 50 students allowed per report generation request.");
+      return;
+    }
+
     try {
       setSubmitting(true);
       const body = {
         classroom_id: Number(classroomId),
-        scheduler_ids: selectedSchedulerIds,
-        ...(selectedStudentIds.length > 0 ? { student_ids: selectedStudentIds } : {}),
+        scheduler_ids: uniqueSchedulerIds,
+        ...(uniqueStudentIds.length > 0 ? { student_ids: uniqueStudentIds } : {}),
         ...(termLabel.trim() ? { term_label: termLabel.trim() } : {}),
         ...(templateId.trim() ? { template_id: templateId.trim() } : {}),
         ...(reportDate ? { report_date: reportDate } : {}),
         publish: Boolean(publish),
         promote: Boolean(promote),
       };
-      await reportGenerate(body);
-      setSuccess("Reports generated successfully.");
+      const res = await reportGenerate(body);
+      const queuePos = res?.resources?.queue_position || 0;
+      setSuccess(
+        queuePos > 0
+          ? `Queued (#${queuePos}). Reports will appear shortly.`
+          : (res?.message || "Report generation queued successfully.")
+      );
       await loadList(1, listClassroomId, listSearch);
       setPage(1);
     } catch (e) {
-      setError(e?.response?.data?.message || e.message || "Generate failed");
+      const status = e?.response?.status;
+      const msg = e?.response?.data?.message || e.message || "Generate failed";
+      if (status === 429) {
+        const retryAfter = parseInt(e?.response?.headers?.["retry-after"], 10) || 60;
+        setCooldownSeconds(retryAfter);
+        setError(msg);
+      } else if (status === 409) {
+        setError(msg || "Report generation is already in progress for this classroom and term.");
+      } else {
+        setError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -728,10 +768,20 @@ export default function Reports() {
                       <button
                         type="button"
                         onClick={doGenerate}
-                        disabled={submitting || optionsLoading}
+                        disabled={
+                          submitting ||
+                          optionsLoading ||
+                          cooldownSeconds > 0 ||
+                          selectedSchedulerIds.length > 20 ||
+                          selectedStudentIds.length > 50
+                        }
                         className="px-4 py-2 rounded-lg bg-[#f86730] hover:bg-[#e55a29] text-white border border-[#f86730] text-sm font-medium shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {submitting ? "Processing..." : "Generate Report"}
+                        {submitting
+                          ? "Processing..."
+                          : cooldownSeconds > 0
+                            ? `Retry in ${cooldownSeconds}s`
+                            : "Generate Report"}
                       </button>
                     </div>
                   </div>
