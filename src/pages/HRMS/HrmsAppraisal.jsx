@@ -45,10 +45,11 @@ const API_TO_UI_SCALE = 1 / UI_TO_API_SCALE;
 
 const toApiScore = (v) => Math.round((Number(v) || 0) * UI_TO_API_SCALE);
 
-// FIX 1: Changed to multiply by API_TO_UI_SCALE (divide by 20) instead of multiplying by 20.
+// Supports both 1.0–5.0 scale (e.g. "5.00", "3.70") and legacy 0–100 scale (> 5)
 const toUiScore = (v) => {
   const n = Number(v);
-  if (!Number.isFinite(n)) return 0;
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  if (n <= SLIDER_MAX) return Math.round(n * 100) / 100;
   return Math.round(n * API_TO_UI_SCALE * 2) / 2;
 };
 
@@ -117,6 +118,22 @@ const LOCKED_STATUSES = [
   "COMPLETED",
   "CLOSED"
 ];
+
+const GRADE_LABELS = {
+  OUTSTANDING_A_PLUS: "Outstanding (A+)",
+  EXCELLENT_A: "Excellent (A)",
+  VERY_GOOD_A: "Very Good (A)",
+  GOOD_B: "Good (B)",
+  AVERAGE_C: "Average (C)",
+  NEEDS_IMPROVEMENT_D: "Needs Improvement (D)",
+  POOR_E: "Poor (E)"
+};
+
+const formatGrade = (g) => {
+  if (!g) return "";
+  const key = String(g).trim().toUpperCase();
+  return GRADE_LABELS[key] || String(g).replace(/_/g, " ");
+};
 
 // ---- Component -------------------------------------------------------------
 
@@ -190,22 +207,33 @@ export default function HrmsAppraisal() {
     // Merge cycle fields from the flat response over the dropdown's cycle.
     const cycleFromApi = {
       ...cycle,
-      id: cycle.id,
-      title: cycle.title,
-      academic_year: cycle.academic_year,
+      id: cycle.id ?? raw.cycle_id,
+      title: cycle.title ?? raw.cycle_name,
+      academic_year: cycle.academic_year ?? raw.academic_year,
       start_date: cycle.start_date,
       end_date: cycle.end_date,
       self_appraisal_deadline: cycle.self_appraisal_deadline,
-      status: cycle.status
+      status: cycle.status ?? raw.cycle_status
     };
+
+    const parsedComments = parseComments(raw.self_comments || "");
+    const hasStructuredComments = Object.values(parsedComments).some(Boolean);
+    const rawCommentsFallback =
+      !hasStructuredComments &&
+      typeof raw.self_comments === "string" &&
+      raw.self_comments.trim() &&
+      raw.self_comments !== "string"
+        ? raw.self_comments.trim()
+        : "";
 
     const self_appraisal = {
       appraisal_id: raw.appraisal_id,
-      status: raw.status, // FIX 3: Map to the actual API status so the UI reflects reality
+      status: raw.status,
       self_submitted_at: raw.self_submitted_at,
       kra_scores,
       overall_score,
-      ...parseComments(raw.self_comments || "")
+      ...parsedComments,
+      raw_comments: rawCommentsFallback
     };
 
     // HOD review block — only present once HOD has acted.
@@ -217,25 +245,44 @@ export default function HrmsAppraisal() {
           total_score: raw.hod_total_score != null ? Number(raw.hod_total_score) : null,
           remarks: raw.hod_remarks,
           reviewed_at: raw.hod_reviewed_at,
-          status: "HOD_REVIEWED" // FIX 2: Don't use raw.status here so the badge stays correct
+          status: "HOD_REVIEWED"
         }
         : null;
 
-    // Principal / management — extended to surface it since API already returns it.
-    const principal_review =
-      raw.principal_final_score != null ||
-        raw.principal_grade != null ||
-        raw.principal_remarks != null
-        ? {
-          // FIX 1: Apply toUiScore to convert 100 back down to 5.0
-          final_score: raw.principal_final_score != null ? toUiScore(raw.principal_final_score) : null,
-          grade: raw.principal_grade,
-          remarks: raw.principal_remarks,
-          increment_pct: raw.management_approved_increment_pct != null
+    // Principal / management — only show once Principal/Management has actually reviewed/approved.
+    const hasPrincipalActed =
+      ["PRINCIPAL_REVIEWED", "MANAGEMENT_APPROVED", "COMPLETED", "CLOSED"].includes(raw.status) ||
+      Number(raw.principal_final_score) > 0 ||
+      raw.principal_grade != null ||
+      raw.principal_remarks != null ||
+      Number(raw.management_approved_increment_pct) > 0;
+
+    const rawPrincipalScore =
+      raw.principal_final_score != null ? Number(raw.principal_final_score) : null;
+    const isManagementApproved =
+      ["MANAGEMENT_APPROVED", "COMPLETED", "CLOSED"].includes(raw.status) ||
+      Number(raw.management_approved_increment_pct) > 0;
+
+    const principal_review = hasPrincipalActed
+      ? {
+        final_score:
+          rawPrincipalScore != null && Number.isFinite(rawPrincipalScore)
+            ? Number(rawPrincipalScore.toFixed(2))
+            : null,
+        final_score_max:
+          rawPrincipalScore != null && rawPrincipalScore > SLIDER_MAX ? 100 : SLIDER_MAX,
+        grade: raw.principal_grade,
+        remarks: raw.principal_remarks,
+        increment_pct:
+          raw.management_approved_increment_pct != null
             ? Number(raw.management_approved_increment_pct)
-            : null
-        }
-        : null;
+            : null,
+        is_management_approved: isManagementApproved,
+        status: ["MANAGEMENT_APPROVED", "COMPLETED", "CLOSED"].includes(raw.status)
+          ? raw.status
+          : "PRINCIPAL_REVIEWED"
+      }
+      : null;
 
     return { cycle: cycleFromApi, self_appraisal, hod_review, principal_review };
   };
@@ -426,7 +473,7 @@ export default function HrmsAppraisal() {
                 )}
                 {selfAppraisal?.status && (
                   <span className={getStatusBadge(selfAppraisal.status)}>
-                    {selfAppraisal.status}
+                    {String(selfAppraisal.status).replace(/_/g, " ")}
                   </span>
                 )}
                 {cycle.academic_year && (
@@ -466,14 +513,16 @@ export default function HrmsAppraisal() {
               ) : (
                 <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gray-100 text-gray-500 text-xs font-semibold">
                   <LuLock className="w-3.5 h-3.5" />
-                  {selfAppraisal?.status === "PRINCIPAL_REVIEWED"
-                    ? "Reviewed by Principal"
-                    : selfAppraisal?.status === "MANAGEMENT_APPROVED"
-                      ? "Approved by Management"
-                      : selfAppraisal?.status === "COMPLETED" ||
-                        selfAppraisal?.status === "CLOSED"
-                        ? "Review Completed"
-                        : "Locked — under review"}
+                  {selfAppraisal?.status === "HOD_REVIEWED"
+                    ? "Reviewed by HOD"
+                    : selfAppraisal?.status === "PRINCIPAL_REVIEWED"
+                      ? "Reviewed by Principal"
+                      : selfAppraisal?.status === "MANAGEMENT_APPROVED"
+                        ? "Approved by Management"
+                        : selfAppraisal?.status === "COMPLETED" ||
+                          selfAppraisal?.status === "CLOSED"
+                          ? "Review Completed"
+                          : "Locked — under review"}
                 </div>
               )}
             </div>
@@ -569,7 +618,15 @@ export default function HrmsAppraisal() {
                     );
                   })}
 
-                  {!selfAppraisal && (
+                  {selfAppraisal?.raw_comments && (
+                    <p className="text-gray-800 font-medium bg-gray-50 p-2.5 rounded-xl border border-gray-100 whitespace-pre-wrap">
+                      {selfAppraisal.raw_comments}
+                    </p>
+                  )}
+
+                  {(!selfAppraisal ||
+                    (!Object.keys(COMMENT_LABELS).some((k) => selfAppraisal?.[k]) &&
+                      !selfAppraisal?.raw_comments)) && (
                     <p className="text-gray-400 text-center py-6">
                       No reflection data available.
                     </p>
@@ -586,7 +643,7 @@ export default function HrmsAppraisal() {
                   </div>
                   {hodReview?.status && (
                     <span className={getStatusBadge(hodReview.status)}>
-                      {hodReview.status}
+                      {String(hodReview.status).replace(/_/g, " ")}
                     </span>
                   )}
                 </div>
@@ -620,15 +677,28 @@ export default function HrmsAppraisal() {
               {/* Principal / management — only if API returns data */}
               {principalReview && (
                 <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-3">
-                  <h3 className="text-sm font-bold text-gray-900 border-b border-gray-100 pb-3">
-                    Principal / Management
-                  </h3>
+                  <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                    <div className="flex items-center gap-2">
+                      <LuAward className="w-4 h-4 text-orange-500" />
+                      <h3 className="text-sm font-bold text-gray-900">
+                        Principal / Management
+                      </h3>
+                    </div>
+                    {principalReview.status && (
+                      <span className={getStatusBadge(principalReview.status)}>
+                        {String(principalReview.status).replace(/_/g, " ")}
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs space-y-2">
                     {principalReview.final_score != null && (
                       <div className="flex items-center justify-between bg-gray-50 p-3 rounded-xl border border-gray-100">
                         <span className="font-bold text-gray-700">Final Score</span>
                         <span className="font-black text-gray-900">
-                          {principalReview.final_score} / {SLIDER_MAX.toFixed(1)}
+                          {principalReview.final_score} /{" "}
+                          {principalReview.final_score_max === 100
+                            ? "100"
+                            : SLIDER_MAX.toFixed(1)}
                         </span>
                       </div>
                     )}
@@ -636,18 +706,23 @@ export default function HrmsAppraisal() {
                       <div className="flex items-center justify-between bg-gray-50 p-3 rounded-xl border border-gray-100">
                         <span className="font-bold text-gray-700">Grade</span>
                         <span className="font-black text-gray-900">
-                          {principalReview.grade}
+                          {formatGrade(principalReview.grade)}
                         </span>
                       </div>
                     )}
-                    {principalReview.increment_pct != null && (
-                      <div className="flex items-center justify-between bg-gray-50 p-3 rounded-xl border border-gray-100">
-                        <span className="font-bold text-gray-700">Approved Increment</span>
-                        <span className="font-black text-gray-900">
+                    <div className="flex items-center justify-between bg-gray-50 p-3 rounded-xl border border-gray-100">
+                      <span className="font-bold text-gray-700">Approved Increment</span>
+                      {principalReview.is_management_approved &&
+                      principalReview.increment_pct != null ? (
+                        <span className="font-black text-emerald-700">
                           {principalReview.increment_pct}%
                         </span>
-                      </div>
-                    )}
+                      ) : (
+                        <span className="font-semibold text-amber-700">
+                          Pending Management Approval
+                        </span>
+                      )}
+                    </div>
                     {principalReview.remarks && (
                       <p className="bg-gray-50 p-3 rounded-xl border border-gray-100 text-gray-800 italic">
                         "{principalReview.remarks}"

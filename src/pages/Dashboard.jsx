@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { Link } from "react-router-dom";
 import { UserContext } from "../components/Provider";
 import { markTeacherAttendance } from "../Utility/attendanceApi";
 import { toast } from "react-toastify";
@@ -216,14 +217,17 @@ export default function Dashboard() {
 
   const pendingAssignments = useMemo(() => {
     let pending = 0;
-    let recentlyGraded = 0;
+    let studentPending = 0;
     (assignments || []).forEach((a) => {
       const total = Number(a.total_students || 0);
       const completed = Number(a.completed_students || 0);
-      pending += Math.max(total - completed, 0);
-      recentlyGraded += completed;
+      const remaining = Math.max(total - completed, 0);
+      if (remaining > 0) {
+        pending += 1;
+        studentPending += remaining;
+      }
     });
-    return { pending, recentlyGraded };
+    return { pending, studentPending };
   }, [assignments]);
 
   const toggleSubjectExpansion = useCallback((classroomId) => {
@@ -322,9 +326,9 @@ export default function Dashboard() {
       {/* COMPACT CHANGE: Reduced margin-bottom from mb-6 to mb-4 */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 relative mb-4 min-w-0">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+          <Link to="/user-profile" className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 group">
             {/* COMPACT CHANGE: Reduced avatar size from w-12 h-12 sm:w-14 sm:h-14 to w-10 h-10 sm:w-12 sm:h-12 */}
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden flex-shrink-0">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden flex-shrink-0 ring-1 ring-transparent group-hover:ring-[#f86730]/40 transition">
               {profile?.user_assets?.profile?.[0] ? (
                 <img src={profile.user_assets.profile[0]} alt="Profile" className="w-full h-full object-cover" />
               ) : (
@@ -335,20 +339,20 @@ export default function Dashboard() {
             </div>
             <div className="min-w-0 flex-1">
               {/* COMPACT CHANGE: Reduced font size from text-xl sm:text-2xl to text-lg sm:text-xl */}
-              <h1 className="text-lg sm:text-xl font-bold text-gray-900 truncate">{greeting}, {profile?.first_name} {profile?.last_name}</h1>
+              <h1 className="text-lg sm:text-xl font-bold text-gray-900 group-hover:text-[#f86730] transition-colors truncate">{greeting}, {profile?.first_name} {profile?.last_name}</h1>
               {/* COMPACT CHANGE: Reduced font size from text-sm sm:text-base to text-xs sm:text-sm */}
               <p className="text-gray-600 text-xs sm:text-sm mt-0.5 truncate">Here's your overview for {todayLabel}</p>
             </div>
-          </div>
+          </Link>
           <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto flex-shrink-0">
             {/* COMPACT CHANGE: Reduced padding from p-2 to p-1.5 */}
             {/* COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg */}
             <div className="flex items-center gap-2 p-1.5 rounded-lg border border-gray-200 bg-white shadow-sm flex-1 sm:flex-initial min-w-0">
               {/* COMPACT CHANGE: Reduced font size */}
-              <div className="text-xs flex-1 min-w-0">
+              <Link to="/my-attendance" className="text-xs flex-1 min-w-0 hover:opacity-80 transition-opacity" title="View My Attendance">
                 <div className="text-gray-700 font-semibold truncate">In: <span className="font-normal">{todayAttendance?.in_time ? formatTime(todayAttendance.in_time) : '-'}</span></div>
                 <div className="text-gray-700 font-semibold truncate">Out: <span className="font-normal">{isOutTimeValid ? formatTime(todayAttendance.out_time) : '-'}</span></div>
-              </div>
+              </Link>
               <button
                 type="button"
                 onClick={onToggleTeacherAttendance}
@@ -527,22 +531,44 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 items-stretch gap-3 sm:gap-4 mb-4">
         {/* COMPACT CHANGE: Reduced border-radius from rounded-2xl to rounded-xl */}
         {/* COMPACT CHANGE: Reduced padding from p-4 sm:p-6 to p-3 sm:p-4 */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 h-full flex flex-col justify-between min-w-0">
-          <div className="text-xs text-gray-500 font-medium truncate">My Classes</div>
+        <Link
+          to="/curriculum"
+          className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 h-full flex flex-col justify-between min-w-0 hover:border-[#f86730]/40 hover:shadow-md transition-all group"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs text-gray-500 font-medium truncate">My Classes</div>
+            <span className="text-[11px] text-gray-400 group-hover:text-[#f86730] transition-colors">View →</span>
+          </div>
           {/* COMPACT CHANGE: Reduced font size from text-2xl to text-xl */}
           <div className="mt-0.5 text-xl font-bold text-gray-900">{classrooms.length}</div>
           <div className="mt-1 text-[10px] text-gray-500 truncate">Total active sections</div>
-        </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 h-full flex flex-col justify-between min-w-0">
-          <div className="text-xs text-gray-500 font-medium truncate">Pending Assignments</div>
+        </Link>
+        <Link
+          to="/assignments"
+          className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 h-full flex flex-col justify-between min-w-0 hover:border-[#f86730]/40 hover:shadow-md transition-all group"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs text-gray-500 font-medium truncate">Pending Assignments</div>
+            <span className="text-[11px] text-gray-400 group-hover:text-[#f86730] transition-colors">View →</span>
+          </div>
           <div className="mt-0.5 text-xl font-bold text-gray-900">{pendingAssignments.pending}</div>
-          <div className="mt-1 text-[10px] text-gray-500 truncate">Submissions due</div>
-        </div>
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 h-full flex flex-col justify-between min-w-0 sm:col-span-2 lg:col-span-1">
-          <div className="text-xs text-gray-500 font-medium truncate">Upcoming Exams</div>
+          <div className="mt-1 text-[10px] text-gray-500 truncate">
+            {pendingAssignments.studentPending > 0
+              ? `${pendingAssignments.studentPending} student submissions due`
+              : "All submissions completed"}
+          </div>
+        </Link>
+        <Link
+          to="/exams"
+          className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 sm:p-4 h-full flex flex-col justify-between min-w-0 sm:col-span-2 lg:col-span-1 hover:border-[#f86730]/40 hover:shadow-md transition-all group"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs text-gray-500 font-medium truncate">Upcoming Exams</div>
+            <span className="text-[11px] text-gray-400 group-hover:text-[#f86730] transition-colors">View →</span>
+          </div>
           <div className="mt-0.5 text-xl font-bold text-gray-900">{exams.length}</div>
           <div className="mt-1 text-[10px] text-gray-500 truncate">Within your schedule</div>
-        </div>
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 items-stretch gap-3 sm:gap-4 mb-4">
@@ -553,7 +579,12 @@ export default function Dashboard() {
           <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
             <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Today's Schedule</h2>
-            <span className="text-xs text-gray-600 font-medium flex-shrink-0">{todayLabel}</span>
+            <div className="flex items-center gap-3 flex-shrink-0">
+              <span className="text-xs text-gray-600 font-medium">{todayLabel}</span>
+              <Link to="/timetable" className="text-xs font-semibold text-[#f86730] hover:underline whitespace-nowrap">
+                Full Timetable →
+              </Link>
+            </div>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-4 sm:p-6 to p-3 sm:p-4 */}
           <div className="p-3 sm:p-4 flex-1 flex flex-col min-w-0">
@@ -570,7 +601,11 @@ export default function Dashboard() {
                 {timetable.map((p, i) => (
                   // COMPACT CHANGE: Reduced padding from p-4 to p-3
                   // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                  <div key={i} className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 border border-gray-200 rounded-lg gap-2 sm:gap-3 hover:bg-gray-50 transition-colors duration-150 min-w-0">
+                  <Link
+                    key={i}
+                    to="/timetable"
+                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 border border-gray-200 rounded-lg gap-2 sm:gap-3 hover:bg-gray-50 hover:border-[#f86730]/30 transition-colors duration-150 min-w-0"
+                  >
                     <div className="flex items-center gap-3 flex-1 min-w-0">
                       {/* COMPACT CHANGE: Reduced padding from px-3 py-1.5 to px-2 py-1 */}
                       <div className="px-2 py-1 rounded-lg bg-gray-100 text-gray-800 text-xs font-semibold flex-shrink-0">Period {p.period_number}</div>
@@ -586,7 +621,7 @@ export default function Dashboard() {
                         {formatTime(p.start_time)} - {formatTime(p.end_time)}
                       </div>
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -637,6 +672,9 @@ export default function Dashboard() {
           <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
             <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">My Classes Overview</h2>
+            <Link to="/curriculum" className="text-xs font-semibold text-[#f86730] hover:underline whitespace-nowrap flex-shrink-0">
+              View Curriculum →
+            </Link>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-5 to p-3 sm:p-4 */}
           {/* COMPACT CHANGE: Reduced gap from gap-4 to gap-3 */}
@@ -654,12 +692,12 @@ export default function Dashboard() {
                 {classrooms.map((c) => (
                   // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
                   // COMPACT CHANGE: Reduced padding from p-4 to p-3
-                  <div key={c.classroom_id} className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors duration-150 flex flex-col h-full min-w-0">
-                    <div className="flex items-center justify-between mb-2 gap-2 min-w-0">
+                  <div key={c.classroom_id} className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 hover:border-[#f86730]/30 transition-colors duration-150 flex flex-col h-full min-w-0">
+                    <Link to="/curriculum" className="flex items-center justify-between mb-2 gap-2 min-w-0 group">
                       {/* COMPACT CHANGE: Reduced font size from text-base to text-sm */}
-                      <div className="font-semibold text-gray-900 text-sm truncate">{c.class_name} • Sec {c.section_name}</div>
+                      <div className="font-semibold text-gray-900 group-hover:text-[#f86730] transition-colors text-sm truncate">{c.class_name} • Sec {c.section_name}</div>
                       <span className="text-[10px] text-gray-600 flex-shrink-0 font-medium">ID: {c.classroom_id}</span>
-                    </div>
+                    </Link>
                     <div className="text-xs text-gray-600 mb-3 font-medium truncate">Students: {classStudentsMap[c.classroom_id] ?? "-"}</div>
                     <div className="flex flex-wrap gap-1.5 mt-auto min-w-0">
                       {(c.subjectList || []).slice(0, expandedClassroom === c.classroom_id ? c.subjectList.length : 3).map((s) => (
@@ -700,6 +738,9 @@ export default function Dashboard() {
           <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
             <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Assignments Summary</h2>
+            <Link to="/assignments" className="text-xs font-semibold text-[#f86730] hover:underline whitespace-nowrap flex-shrink-0">
+              View All →
+            </Link>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-5 to p-3 sm:p-4 */}
           <div className="p-3 sm:p-4 flex-1 flex flex-col space-y-3 min-w-0">
@@ -716,11 +757,15 @@ export default function Dashboard() {
                 {assignments.slice(0, 5).map((a) => (
                   // COMPACT CHANGE: Reduced padding from p-4 to p-3
                   // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                  <div key={a.assignment_id} className="p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-150 min-w-0">
+                  <Link
+                    key={a.assignment_id}
+                    to="/assignments"
+                    className="block p-3 border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-[#f86730]/30 transition-colors duration-150 min-w-0 group"
+                  >
                     {/* COMPACT CHANGE: Reduced font size from text-base to text-sm */}
-                    <div className="font-semibold text-gray-900 text-sm truncate mb-1">{a.title}</div>
+                    <div className="font-semibold text-gray-900 group-hover:text-[#f86730] transition-colors text-sm truncate mb-1">{a.title}</div>
                     <div className="text-[10px] text-gray-600 font-medium line-clamp-2 break-words">Class {a.class_name} • Sec {a.section_name} • Due {a.due_date}</div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -736,6 +781,9 @@ export default function Dashboard() {
           <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-2 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
             <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Attendance Overview (Today)</h2>
+            <Link to="/attendance" className="text-xs font-semibold text-[#f86730] hover:underline whitespace-nowrap flex-shrink-0">
+              Mark Attendance →
+            </Link>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-5 to p-3 sm:p-4 */}
           <div className="p-3 sm:p-4 flex-1 flex flex-col min-w-0">
@@ -752,9 +800,13 @@ export default function Dashboard() {
                 {classrooms.map((c) => (
                   // COMPACT CHANGE: Reduced padding from p-4 to p-3
                   // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                  <div key={`${c.classroom_id}-${c.section_id}`} className="flex items-center justify-between p-3 border border-gray-200 rounded-lg gap-3 hover:bg-gray-50 transition-colors duration-150 min-w-0">
+                  <Link
+                    key={`${c.classroom_id}-${c.section_id}`}
+                    to="/attendance"
+                    className="flex items-center justify-between p-3 border border-gray-200 rounded-lg gap-3 hover:bg-gray-50 hover:border-[#f86730]/30 transition-colors duration-150 min-w-0 group"
+                  >
                     <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-gray-900 text-sm truncate">{c.class_name} • Sec {c.section_name}</div>
+                      <div className="font-semibold text-gray-900 group-hover:text-[#f86730] transition-colors text-sm truncate">{c.class_name} • Sec {c.section_name}</div>
                       <div className="text-[10px] text-gray-600 font-medium mt-0.5 truncate">Students: {classStudentsMap[c.classroom_id] ?? "-"}</div>
                     </div>
                     <span className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg flex-shrink-0 ${attendanceToday[c.classroom_id]
@@ -763,7 +815,7 @@ export default function Dashboard() {
                       }`}>
                       {attendanceToday[c.classroom_id] ? "Taken" : "Pending"}
                     </span>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -777,7 +829,9 @@ export default function Dashboard() {
           <div className="px-3 sm:px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-3 min-w-0">
             {/* COMPACT CHANGE: Reduced font size from text-lg sm:text-xl to text-base sm:text-lg */}
             <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">Upcoming Exam</h2>
-            <span className="text-[10px] text-gray-500 flex-shrink-0 font-medium bg-gray-100 px-1.5 py-0.5 rounded-lg">Exams</span>
+            <Link to="/exams" className="text-xs font-semibold text-[#f86730] hover:underline whitespace-nowrap flex-shrink-0">
+              All Exams →
+            </Link>
           </div>
           {/* COMPACT CHANGE: Reduced padding from p-5 to p-3 sm:p-4 */}
           <div className="p-3 sm:p-4 flex-1 flex flex-col min-w-0">
@@ -794,12 +848,16 @@ export default function Dashboard() {
                 {exams.slice(0, 5).map((e) => (
                   // COMPACT CHANGE: Reduced padding from p-4 to p-3
                   // COMPACT CHANGE: Reduced border-radius from rounded-xl to rounded-lg
-                  <div key={e.scheduler_id} className="p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors duration-150 min-w-0">
-                    <div className="font-semibold text-gray-900 text-sm truncate mb-1">{e.subject_name} • {e.exam_name}</div>
+                  <Link
+                    key={e.scheduler_id}
+                    to="/exams"
+                    className="block p-3 border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-[#f86730]/30 transition-colors duration-150 min-w-0 group"
+                  >
+                    <div className="font-semibold text-gray-900 group-hover:text-[#f86730] transition-colors text-sm truncate mb-1">{e.subject_name} • {e.exam_name}</div>
                     <div className="text-[10px] text-gray-600 font-medium line-clamp-2 break-words">
                       {e.class_name} • Sec {e.section_name} • {e.exam_date} • {formatTime(e.start_time)}-{formatTime(e.end_time)}
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -821,8 +879,10 @@ export default function Dashboard() {
                 {/* COMPACT CHANGE: Reduced font size from text-sm to text-xs */}
                 <p className="text-xs text-gray-600 mt-0.5 truncate">Overview of ticket statistics and trends</p>
               </div>
-              <div className="flex items-center text-xs text-blue-600 font-medium flex-shrink-0">
-                <span className="whitespace-nowrap">Last Updated: {new Date().toLocaleTimeString()}</span>
+              <div className="flex items-center gap-3 text-xs font-medium flex-shrink-0">
+                <Link to="/tickets" className="text-[#f86730] hover:underline whitespace-nowrap">My Tickets</Link>
+                <Link to="/ticket-analytics" className="text-blue-600 hover:underline whitespace-nowrap">Full Analytics →</Link>
+                <span className="text-blue-600 whitespace-nowrap hidden sm:inline">Last Updated: {new Date().toLocaleTimeString()}</span>
               </div>
             </div>
           </div>
