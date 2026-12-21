@@ -11,10 +11,13 @@ import {
   LuAward,
   LuX,
   LuTriangleAlert,
+  LuEye,
 } from "react-icons/lu";
 import {
   getCpdProgress,
   getCpdCategories,
+  getCpdRecords,
+  getCpdRecordById,
   submitCpd,
   editCpd,
   deleteCpd,
@@ -95,10 +98,20 @@ export default function HrmsCpd() {
   const [records, setRecords] = useState([]);
   const [categories, setCategories] = useState([]);
 
+  // Filter states for /cpd/records
+  const [statusFilter, setStatusFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [modeFilter, setModeFilter] = useState("");
+
   // Modal states
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [detailModal, setDetailModal] = useState({
+    isOpen: false,
+    loading: false,
+    record: null,
+  });
 
   // ✅ Backend-exact form fields
   const [form, setForm] = useState({
@@ -125,7 +138,14 @@ export default function HrmsCpd() {
   const loadCpdData = async () => {
     try {
       setLoading(true);
-      const [progRes, catRes] = await Promise.all([
+      const recordParams = {
+        academicYear,
+        ...(statusFilter ? { status: statusFilter } : {}),
+        ...(categoryFilter ? { category_id: Number(categoryFilter) } : {}),
+        ...(modeFilter ? { mode: modeFilter } : {}),
+      };
+
+      const [progRes, catRes, recRes] = await Promise.all([
         getCpdProgress(academicYear).catch((err) => {
           console.warn("CPD progress failed:", err?.response?.data || err.message);
           return null;
@@ -134,19 +154,20 @@ export default function HrmsCpd() {
           console.warn("CPD categories failed:", err?.response?.data || err.message);
           return null;
         }),
+        getCpdRecords(recordParams).catch((err) => {
+          console.warn("CPD records failed:", err?.response?.data || err.message);
+          return null;
+        }),
       ]);
-
-  
 
       // Extract progress object
       const progressRaw = extractObject(progRes);
       setProgressData(progressRaw);
 
-      // Extract records from any possible location
-      let recordsArray = [];
+      // Extract records from /cpd/records first, fallback to progress payload
+      let recordsArray = recRes ? extractArray(recRes, "records", "items", "data") : [];
 
-      if (progressRaw) {
-        // Try known keys first
+      if (!recRes && progressRaw) {
         if (Array.isArray(progressRaw.records)) {
           recordsArray = progressRaw.records;
         } else if (Array.isArray(progressRaw.cpd_records)) {
@@ -160,7 +181,6 @@ export default function HrmsCpd() {
         } else if (Array.isArray(progressRaw.data)) {
           recordsArray = progressRaw.data;
         } else {
-          // Last resort: numeric-keyed object — filter only CPD-like items
           const vals = Object.values(progressRaw).filter(
             (v) =>
               v &&
@@ -195,7 +215,7 @@ export default function HrmsCpd() {
   useEffect(() => {
     loadCpdData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [academicYear]);
+  }, [academicYear, statusFilter, categoryFilter, modeFilter]);
 
   // ===================== MODAL OPEN =====================
   const openAddModal = () => {
@@ -216,7 +236,9 @@ export default function HrmsCpd() {
   };
 
   const getRecordStatus = (rec) =>
-    String(rec?.approval_status || rec?.status || "SUBMITTED").toUpperCase();
+    String(
+      rec?.verification_status || rec?.approval_status || rec?.status || "SUBMITTED"
+    ).toUpperCase();
 
   const toInputDate = (val) => {
     if (!val) return "";
@@ -224,42 +246,67 @@ export default function HrmsCpd() {
     return match ? match[0] : "";
   };
 
-  const openEditModal = (rec) => {
+  const openDetailModal = async (rec) => {
+    const id = rec?.cpd_record_id || rec?.id;
+    setDetailModal({ isOpen: true, loading: Boolean(id), record: rec });
+    if (!id) return;
+    try {
+      const res = await getCpdRecordById(id);
+      const fresh = extractObject(res) || rec;
+      setDetailModal({ isOpen: true, loading: false, record: fresh });
+    } catch (err) {
+      console.warn("CPD detail fetch failed:", err?.response?.data || err.message);
+      setDetailModal((prev) => ({ ...prev, loading: false }));
+    }
+  };
+
+  const openEditModal = async (rec) => {
     const status = getRecordStatus(rec);
     if (status !== "SUBMITTED") {
       toast.error("Locked: Only records in 'SUBMITTED' status can be modified.");
       return;
     }
 
+    let target = rec;
+    const id = rec?.cpd_record_id || rec?.id;
+    if (id) {
+      try {
+        const res = await getCpdRecordById(id);
+        target = extractObject(res) || rec;
+      } catch {
+        // Fallback to list record if detail call fails
+      }
+    }
+
     const startDate = toInputDate(
-      rec.start_date || rec.activity_date || rec.training_date
+      target.start_date || target.activity_date || target.training_date
     );
     const endDate =
-      toInputDate(rec.end_date || rec.activity_date || rec.training_date) ||
+      toInputDate(target.end_date || target.activity_date || target.training_date) ||
       startDate;
 
-    setEditingRecord(rec);
+    setEditingRecord(target);
     setForm({
       category_id:
-        rec.category_id ??
-        rec.cpd_category_id ??
-        rec.category?.category_id ??
-        rec.category?.id ??
+        target.category_id ??
+        target.cpd_category_id ??
+        target.category?.category_id ??
+        target.category?.id ??
         "",
-      program_title: rec.program_title || rec.activity_title || rec.title || "",
-      organizing_body: rec.organizing_body || rec.organizer || "",
+      program_title: target.program_title || target.activity_title || target.title || "",
+      organizing_body: target.organizing_body || target.organizer || "",
       start_date: startDate,
       end_date: endDate,
       hours_completed:
-        rec.hours_completed ??
-        rec.hours_claimed ??
-        rec.duration_hours ??
-        rec.hours ??
+        target.hours_completed ??
+        target.hours_claimed ??
+        target.duration_hours ??
+        target.hours ??
         0,
-      mode: rec.mode || "ONLINE",
-      certificate_url: rec.certificate_url || "",
-      learning_outcomes: rec.learning_outcomes || "",
-      academic_year: rec.academic_year || academicYear,
+      mode: target.mode || "ONLINE",
+      certificate_url: target.certificate_url || "",
+      learning_outcomes: target.learning_outcomes || "",
+      academic_year: target.academic_year || academicYear,
     });
     setIsSubmitModalOpen(true);
   };
@@ -493,7 +540,7 @@ const completed = Number(
 
       {/* ============ Records Table ============ */}
       <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-gray-100 pb-4">
           <div>
             <h2 className="text-base font-bold text-gray-900">
               Training & Workshop Submissions
@@ -502,9 +549,52 @@ const completed = Number(
               Certificates and duration records submitted for accreditation
             </p>
           </div>
-          <span className="text-xs font-semibold text-gray-500">
-            {records.length} {records.length === 1 ? "Record" : "Records"}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="text-xs font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 outline-none"
+            >
+              <option value="">All Statuses</option>
+              <option value="SUBMITTED">Submitted</option>
+              <option value="VERIFIED">Verified</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="text-xs font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 outline-none"
+            >
+              <option value="">All Categories</option>
+              {categories.map((c) => {
+                const cid = c.category_id || c.id || c.value;
+                const cname = c.name || c.label || c.category_name;
+                return (
+                  <option key={cid} value={cid}>
+                    {cname}
+                  </option>
+                );
+              })}
+            </select>
+
+            <select
+              value={modeFilter}
+              onChange={(e) => setModeFilter(e.target.value)}
+              className="text-xs font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 outline-none"
+            >
+              <option value="">All Modes</option>
+              {CPD_MODES.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+
+            <span className="text-xs font-semibold text-gray-500 ml-1">
+              {records.length} {records.length === 1 ? "Record" : "Records"}
+            </span>
+          </div>
         </div>
 
         {loading ? (
@@ -601,6 +691,13 @@ const completed = Number(
                     )}
 
                     <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => openDetailModal(rec)}
+                        className="p-1.5 hover:bg-white rounded-lg text-gray-600 hover:text-blue-600 transition"
+                        title="View Details"
+                      >
+                        <LuEye className="w-3.5 h-3.5" />
+                      </button>
                       {isEditable ? (
                         <>
                           <button
@@ -860,6 +957,142 @@ const completed = Number(
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============ DETAIL MODAL ============ */}
+      {detailModal.isOpen && detailModal.record && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div className="min-w-0 pr-3">
+                <h3 className="text-base font-bold text-gray-900 truncate">
+                  {detailModal.record.program_title ||
+                    detailModal.record.activity_title ||
+                    "CPD Record Detail"}
+                </h3>
+                <p className="text-xs text-orange-600 font-semibold mt-0.5">
+                  {detailModal.record.organizing_body || "-"} &bull;{" "}
+                  {detailModal.record.mode || "OFFLINE"}
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  setDetailModal({ isOpen: false, loading: false, record: null })
+                }
+                className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-500"
+              >
+                <LuX className="w-5 h-5" />
+              </button>
+            </div>
+
+            {detailModal.loading ? (
+              <div className="py-8 text-center text-xs text-gray-400 animate-pulse">
+                Loading CPD record details...
+              </div>
+            ) : (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-500">Verification Status</span>
+                  <span className={getStatusBadge(getRecordStatus(detailModal.record))}>
+                    {getRecordStatus(detailModal.record)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 bg-gray-50 p-3 rounded-xl border border-gray-100">
+                  <div>
+                    <span className="text-gray-400">Category</span>
+                    <p className="font-semibold text-gray-800 mt-0.5">
+                      {detailModal.record.category_name || "-"}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-gray-400">Academic Year</span>
+                    <p className="font-semibold text-gray-800 mt-0.5">
+                      {detailModal.record.academic_year || academicYear}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-gray-400">Start Date</span>
+                    <p className="font-semibold text-gray-800 mt-0.5">
+                      {formatDate(
+                        detailModal.record.start_date ||
+                          detailModal.record.activity_date
+                      )}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-gray-400">End Date</span>
+                    <p className="font-semibold text-gray-800 mt-0.5">
+                      {formatDate(
+                        detailModal.record.end_date ||
+                          detailModal.record.activity_date
+                      )}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-gray-400">Hours Claimed</span>
+                    <p className="font-bold text-gray-900 mt-0.5">
+                      {detailModal.record.hours_completed ??
+                        detailModal.record.hours_claimed ??
+                        0}{" "}
+                      Hours
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-gray-400">Submitted At</span>
+                    <p className="font-semibold text-gray-800 mt-0.5">
+                      {formatDate(detailModal.record.submitted_at) || "-"}
+                    </p>
+                  </div>
+                </div>
+
+                {detailModal.record.learning_outcomes && (
+                  <div className="bg-white p-3 rounded-xl border border-gray-200">
+                    <span className="font-semibold text-gray-700">
+                      Key Learning Outcomes
+                    </span>
+                    <p className="text-gray-600 mt-1">
+                      {detailModal.record.learning_outcomes}
+                    </p>
+                  </div>
+                )}
+
+                {detailModal.record.rejection_reason && (
+                  <div className="bg-rose-50 p-3 rounded-xl border border-rose-200 text-rose-800">
+                    <span className="font-bold">Rejection Reason:</span>{" "}
+                    {detailModal.record.rejection_reason}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                  {detailModal.record.certificate_url &&
+                  detailModal.record.certificate_url !== "string" &&
+                  !detailModal.record.certificate_url.startsWith("Unknown Type") ? (
+                    <a
+                      href={detailModal.record.certificate_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-orange-600 hover:underline flex items-center gap-1 font-semibold"
+                    >
+                      <LuExternalLink className="w-3.5 h-3.5" /> View Certificate
+                    </a>
+                  ) : (
+                    <span className="text-gray-400">No certificate attached</span>
+                  )}
+
+                  <button
+                    onClick={() =>
+                      setDetailModal({ isOpen: false, loading: false, record: null })
+                    }
+                    className="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 font-bold"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

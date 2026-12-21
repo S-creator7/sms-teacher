@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
   getTeacherClassrooms,
@@ -9,7 +9,6 @@ import {
   updateStudentAssignmentStatus,
 } from "../Utility/assignmentApi";
 import { Plus, List, RefreshCw, ChevronDown, ChevronUp, X, CheckCircle, Clock } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 
 const levelOptions = [
   { value: "classroom", label: "Classroom" },
@@ -32,7 +31,6 @@ function toISODate(val) {
 }
 
 export default function Assignments() {
-  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("add");
 
   // Classrooms and Students
@@ -83,9 +81,26 @@ export default function Assignments() {
     return form.assignment_level === "group" || form.assignment_level === "individual";
   }, [form.assignment_level]);
 
+  const loadAssignments = useCallback(async () => {
+    try {
+      setListLoading(true);
+      const params = filterClassroomId ? { classroom_id: filterClassroomId } : {};
+      const res = await getAssignmentsList(params);
+      const arr = Array.isArray(res?.resources?.data)
+        ? res.resources.data
+        : Array.isArray(res?.data)
+          ? res.data
+          : [];
+      setAssignments(arr);
+    } catch (e) {
+      toast.error(e?.response?.data?.message || "Failed to load assignments");
+    } finally {
+      setListLoading(false);
+    }
+  }, [filterClassroomId]);
+
   useEffect(() => {
     loadClassrooms();
-    loadAssignments();
   }, []);
 
   useEffect(() => {
@@ -98,7 +113,7 @@ export default function Assignments() {
 
   useEffect(() => {
     loadAssignments();
-  }, [filterClassroomId]);
+  }, [loadAssignments]);
 
   async function loadClassrooms() {
     try {
@@ -125,24 +140,6 @@ export default function Assignments() {
       setStudents(arr);
     } catch (e) {
       toast.error(e?.response?.data?.message || "Failed to load students");
-    }
-  }
-
-  async function loadAssignments() {
-    try {
-      setListLoading(true);
-      const params = filterClassroomId ? { classroom_id: filterClassroomId } : {};
-      const res = await getAssignmentsList(params);
-      const arr = Array.isArray(res?.resources?.data)
-        ? res.resources.data
-        : Array.isArray(res?.data)
-          ? res.data
-          : [];
-      setAssignments(arr);
-    } catch (e) {
-      toast.error(e?.response?.data?.message || "Failed to load assignments");
-    } finally {
-      setListLoading(false);
     }
   }
 
@@ -189,8 +186,12 @@ export default function Assignments() {
     }
   }
 
-  async function handleDelete(assignment_id) {
-    if (!window.confirm("Delete this assignment? This cannot be undone.")) return;
+  async function handleDelete(assignment_id, completionPercentage) {
+    const confirmMsg =
+      completionPercentage === 100
+        ? "This assignment is 100% completed. Deleting it will remove all student progress. Are you sure?"
+        : "Delete this assignment? This cannot be undone.";
+    if (!window.confirm(confirmMsg)) return;
     try {
       setDeletingId(assignment_id);
       await deleteAssignment(assignment_id);
@@ -235,14 +236,15 @@ export default function Assignments() {
     setFinishTargetId(null);
   }
 
-  function getClassIdFromClassroomId(classroomId) {
+  const classroomToClassMap = useMemo(() => {
+    const map = new Map();
     for (const c of classes) {
-      if ((c.sections || []).some((s) => String(s.classroom_id) === String(classroomId))) {
-        return c.class_id;
+      for (const s of c.sections || []) {
+        map.set(String(s.classroom_id), c.class_id);
       }
     }
-    return null;
-  }
+    return map;
+  }, [classes]);
 
   const filteredAssignments = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -254,7 +256,7 @@ export default function Assignments() {
       const matchesSection = filterClassroomId
         ? String(a.classroom_id) === String(filterClassroomId)
         : true;
-      const classIdForAssignment = getClassIdFromClassroomId(a.classroom_id);
+      const classIdForAssignment = classroomToClassMap.get(String(a.classroom_id));
       const matchesClass = filterClassId
         ? String(classIdForAssignment) === String(filterClassId)
         : true;
@@ -274,10 +276,6 @@ export default function Assignments() {
     });
   }
 
-  const handleBack = () => {
-    navigate(-1);
-  };
-
   return (
     <div className="p-3 md:p-4 space-y-4 font-sans bg-[#F8FAFC] min-h-screen">
       {/* Page Header - Clean, no dark background */}
@@ -289,22 +287,22 @@ export default function Assignments() {
         <div className="flex gap-1.5 bg-white p-0.5 rounded-lg shadow-sm border border-gray-200 w-full sm:w-auto sm:ml-auto">
           <button
             onClick={() => setActiveTab("add")}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition flex-1 sm:flex-none flex items-center justify-center gap-1.5 ${activeTab === "add"
+            className={`px-3.5 py-2 rounded-md text-sm font-medium transition flex-1 sm:flex-none flex items-center justify-center gap-1.5 ${activeTab === "add"
               ? "bg-[#f86730] text-white shadow-sm"
               : "text-gray-600 hover:bg-gray-100"
               }`}
           >
-            <Plus size={14} />
+            <Plus size={15} />
             Add Assignment
           </button>
           <button
             onClick={() => setActiveTab("all")}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition flex-1 sm:flex-none flex items-center justify-center gap-1.5 ${activeTab === "all"
+            className={`px-3.5 py-2 rounded-md text-sm font-medium transition flex-1 sm:flex-none flex items-center justify-center gap-1.5 ${activeTab === "all"
               ? "bg-[#f86730] text-white shadow-sm"
               : "text-gray-600 hover:bg-gray-100"
               }`}
           >
-            <List size={14} />
+            <List size={15} />
             All Assignments
           </button>
         </div>
@@ -313,14 +311,14 @@ export default function Assignments() {
       {activeTab === "add" && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-200">
           <div className="px-4 py-3 border-b border-gray-200">
-            <h2 className="text-sm font-semibold text-gray-700">Create New Assignment</h2>
-            <p className="text-xs text-gray-500 mt-0.5">Create assignments for your students</p>
+            <h2 className="text-base font-semibold text-gray-800">Create New Assignment</h2>
+            <p className="text-sm text-gray-500 mt-0.5">Create assignments for your students</p>
           </div>
 
           <form className="p-4" onSubmit={handleCreateAssignment}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Class <span className="text-red-500">*</span>
                 </label>
                 <select
@@ -342,7 +340,7 @@ export default function Assignments() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Section <span className="text-red-500">*</span>
                 </label>
                 <select
@@ -364,7 +362,7 @@ export default function Assignments() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Title <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -377,7 +375,7 @@ export default function Assignments() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Due Date <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -389,7 +387,7 @@ export default function Assignments() {
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Description <span className="text-red-500">*</span>
                 </label>
                 <textarea
@@ -402,7 +400,7 @@ export default function Assignments() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                   Assignment Level <span className="text-red-500">*</span>
                 </label>
                 <select
@@ -420,7 +418,7 @@ export default function Assignments() {
 
               {isStudentSelectionRequired && (
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                  <label className="block text-sm font-semibold text-gray-700 mb-1.5">
                     Select Students <span className="text-red-500">*</span>
                     <span className="text-xs font-normal text-gray-500 ml-2">
                       ({form.assignment_level === "individual" ? "Select 1 student" : "Select 2+ students"})
@@ -432,7 +430,7 @@ export default function Assignments() {
                       const full = [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(" ");
                       const checked = form.student_ids.includes(String(id)) || form.student_ids.includes(id);
                       return (
-                        <label key={id} className={`flex items-center gap-2 text-xs p-2 rounded border cursor-pointer transition ${checked ? "bg-[#f86730]/10 border-[#f86730]" : "bg-white border-gray-200 hover:bg-gray-50"
+                        <label key={id} className={`flex items-center gap-2 text-sm p-2 rounded border cursor-pointer transition ${checked ? "bg-[#f86730]/10 border-[#f86730]" : "bg-white border-gray-200 hover:bg-gray-50"
                           }`}>
                           <input
                             type="checkbox"
@@ -456,7 +454,7 @@ export default function Assignments() {
                       );
                     })}
                     {!students.length && (
-                      <div className="text-xs text-gray-500 col-span-full text-center py-4">
+                      <div className="text-sm text-gray-500 col-span-full text-center py-4">
                         No students found. Please select a section.
                       </div>
                     )}
@@ -505,8 +503,8 @@ export default function Assignments() {
           <div className="px-4 py-3 border-b border-gray-200">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-gray-700">All Assignments</h2>
-                <p className="text-xs text-gray-500 mt-0.5">
+                <h2 className="text-base font-semibold text-gray-800">All Assignments</h2>
+                <p className="text-sm text-gray-500 mt-0.5">
                   {filteredAssignments.length > 0
                     ? `${filteredAssignments.length} assignments found`
                     : "No assignments"}
@@ -535,11 +533,10 @@ export default function Assignments() {
                       const today = getTodayDateISO();
                       setFilterDate((prev) => (prev === today ? "" : today));
                     }}
-                    className={`px-2.5 py-1.5 rounded-md text-xs font-medium border transition ${
-                      filterDate === getTodayDateISO()
+                    className={`px-2.5 py-1.5 rounded-md text-xs font-medium border transition ${filterDate === getTodayDateISO()
                         ? "bg-[#f86730] text-white border-[#f86730]"
                         : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
-                    }`}
+                      }`}
                   >
                     Today
                   </button>
@@ -612,25 +609,25 @@ export default function Assignments() {
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm md:text-base font-semibold text-gray-800 truncate">{a.title}</h3>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                          <h3 className="text-base font-semibold text-gray-800 truncate">{a.title}</h3>
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
                             {a.assignment_level}
                           </span>
                         </div>
-                        <p className="text-xs text-gray-600 mt-1 line-clamp-2">{a.description}</p>
-                        <div className="flex flex-wrap gap-3 mt-1.5">
-                          <span className="inline-flex items-center gap-1 text-xs text-gray-600">
-                            <Clock size={12} />
+                        <p className="text-sm text-gray-600 mt-1 line-clamp-2">{a.description}</p>
+                        <div className="flex flex-wrap items-center gap-3 mt-2">
+                          <span className="inline-flex items-center gap-1.5 text-sm text-gray-600">
+                            <Clock size={14} />
                             Due: {a.due_date}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-xs text-gray-600">
+                          <span className="inline-flex items-center gap-1 text-sm text-gray-600">
                             {a.class_name} - {a.section_name}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-xs text-gray-600">
-                            <CheckCircle size={12} className="text-green-500" />
+                          <span className="inline-flex items-center gap-1.5 text-sm text-gray-600">
+                            <CheckCircle size={14} className="text-green-500" />
                             {a.completed_students}/{a.total_students} completed
                           </span>
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium border ${a.completion_percentage === 100
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border ${a.completion_percentage === 100
                             ? "bg-green-100 text-green-800 border-green-300"
                             : "bg-green-50 text-green-700 border-green-200"
                             }`}>
@@ -640,22 +637,19 @@ export default function Assignments() {
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
                         <button
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs border border-gray-300 hover:bg-gray-50 transition bg-white"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium border border-gray-300 hover:bg-gray-50 transition bg-white"
                           onClick={(e) => { e.stopPropagation(); toggleExpand(a.assignment_id); }}
                         >
-                          {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                          {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                           {isOpen ? "Hide" : "View"}
                         </button>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (a.completion_percentage === 100) {
-                              if (!window.confirm("This assignment is 100% completed. Deleting it will remove all student progress. Are you sure?")) return;
-                            }
-                            handleDelete(a.assignment_id);
+                            handleDelete(a.assignment_id, a.completion_percentage);
                           }}
                           disabled={deletingId === a.assignment_id}
-                          className={`px-3 py-1.5 rounded-md text-xs border transition ${deletingId === a.assignment_id
+                          className={`px-3 py-1.5 rounded-md text-sm font-medium border transition ${deletingId === a.assignment_id
                             ? "text-red-300 border-red-200 cursor-not-allowed"
                             : a.completion_percentage === 100
                               ? "text-orange-600 border-orange-300 hover:bg-orange-50"
@@ -671,38 +665,38 @@ export default function Assignments() {
                     {isOpen && Array.isArray(a.students) && a.students.length > 0 && (
                       <div className="px-4 pb-4 pt-2 bg-gray-50/50">
                         <div className="overflow-x-auto">
-                          <table className="min-w-full text-xs">
+                          <table className="min-w-full text-sm">
                             <thead className="bg-gray-100">
                               <tr>
-                                <th className="text-left px-3 py-2 font-semibold text-gray-700">Student</th>
-                                <th className="text-left px-3 py-2 font-semibold text-gray-700">Admission</th>
-                                <th className="text-left px-3 py-2 font-semibold text-gray-700">Status</th>
-                                <th className="text-left px-3 py-2 font-semibold text-gray-700">Finish Date</th>
-                                <th className="text-left px-3 py-2 font-semibold text-gray-700">Remark</th>
-                                <th className="text-left px-3 py-2 font-semibold text-gray-700">Actions</th>
+                                <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Student</th>
+                                <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Admission</th>
+                                <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Status</th>
+                                <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Finish Date</th>
+                                <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Remark</th>
+                                <th className="text-left px-3 py-2.5 font-semibold text-gray-700 whitespace-nowrap">Actions</th>
                               </tr>
                             </thead>
                             <tbody>
                               {a.students.map((s, idx) => (
                                 <tr key={s.student_assignment_id} className={idx % 2 === 0 ? "bg-white" : "bg-gray-50/50"}>
-                                  <td className="px-3 py-2">{s.first_name} {s.last_name}</td>
-                                  <td className="px-3 py-2">{s.admission_number}</td>
-                                  <td className="px-3 py-2">
-                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${s.assignment_status === "Finish"
+                                  <td className="px-3 py-2.5 text-gray-800">{s.first_name} {s.last_name}</td>
+                                  <td className="px-3 py-2.5 text-gray-700">{s.admission_number}</td>
+                                  <td className="px-3 py-2.5">
+                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${s.assignment_status === "Finish"
                                       ? "bg-green-100 text-green-700"
                                       : "bg-yellow-100 text-yellow-700"
                                       }`}>
                                       {s.assignment_status || "Pending"}
                                     </span>
                                   </td>
-                                  <td className="px-3 py-2">{s.finish_date || "-"}</td>
-                                  <td className="px-3 py-2 max-w-[150px] truncate">{s.remark || "-"}</td>
-                                  <td className="px-3 py-2">
+                                  <td className="px-3 py-2.5 text-gray-700">{s.finish_date || "-"}</td>
+                                  <td className="px-3 py-2.5 text-gray-700 max-w-[180px] truncate">{s.remark || "-"}</td>
+                                  <td className="px-3 py-2.5">
                                     <div className="flex gap-1.5">
                                       <button
                                         disabled={updatingStudentId === s.student_assignment_id || s.assignment_status === "Finish"}
                                         onClick={() => openFinishModal(s.student_assignment_id)}
-                                        className={`px-2.5 py-1 rounded-md text-[10px] font-medium border transition ${updatingStudentId === s.student_assignment_id || s.assignment_status === "Finish"
+                                        className={`px-3 py-1.5 rounded-md text-xs font-medium border transition ${updatingStudentId === s.student_assignment_id || s.assignment_status === "Finish"
                                           ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                                           : "bg-green-600 text-white hover:bg-green-700"
                                           }`}
@@ -713,9 +707,9 @@ export default function Assignments() {
                                       <button
                                         disabled={updatingStudentId === s.student_assignment_id || s.assignment_status === "Finish"}
                                         onClick={() => handleUpdateStudentStatus(s.student_assignment_id, "Pending")}
-                                        className={`px-2.5 py-1 rounded-md text-[10px] font-medium border transition ${updatingStudentId === s.student_assignment_id || s.assignment_status === "Finish"
-                                            ? "bg-gray-200 text-gray-400 cursor-not-allowed"
-                                            : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
+                                        className={`px-3 py-1.5 rounded-md text-xs font-medium border transition ${updatingStudentId === s.student_assignment_id || s.assignment_status === "Finish"
+                                          ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                                          : "bg-white border-gray-300 text-gray-700 hover:bg-gray-50"
                                           }`}
                                         title={s.assignment_status === "Finish" ? "Student has already finished this assignment" : "Mark as pending"}
                                       >
@@ -740,8 +734,8 @@ export default function Assignments() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                 </div>
-                <p className="text-sm font-medium text-gray-700">No assignments found</p>
-                <p className="text-xs text-gray-500 mt-1">Create your first assignment</p>
+                <p className="text-base font-medium text-gray-700">No assignments found</p>
+                <p className="text-sm text-gray-500 mt-1">Create your first assignment</p>
               </div>
             )}
           </div>
@@ -754,7 +748,7 @@ export default function Assignments() {
           <div className="absolute inset-0 bg-black/40" onClick={() => setShowFinishModal(false)} />
           <div className="relative bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold text-gray-800">Mark as Finished</h3>
+              <h3 className="text-lg font-semibold text-gray-800">Mark as Finished</h3>
               <button
                 onClick={() => setShowFinishModal(false)}
                 className="p-1.5 rounded-md hover:bg-gray-100 transition"

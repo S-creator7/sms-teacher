@@ -5,22 +5,6 @@ import {
   getStudentLeaveList,
   manageStudentLeave,
 } from "../Utility/leaveApi";
-import { useNavigate } from "react-router-dom";
-
-const leaveTypes = [
-  { value: "sick", label: "Sick" },
-  { value: "personal", label: "Personal" },
-  { value: "vacation", label: "Vacation" },
-  { value: "emergency", label: "Emergency" },
-];
-
-function getTodayLocalISO() {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 export default function Leave() {
   const navigate = useNavigate();
@@ -110,7 +94,12 @@ export default function Leave() {
   }
 
   async function handleStudentLeaveAction(id, status) {
-    const remark = status === "Rejected" ? prompt("Add remark (optional)") ?? "" : "";
+    let remark = "";
+    if (status === "Rejected") {
+      const input = prompt("Add remark (optional)");
+      if (input === null) return;
+      remark = input.trim();
+    }
     try {
       setActioningId(id);
       await manageStudentLeave(id, { status, remark });
@@ -123,20 +112,16 @@ export default function Leave() {
     }
   }
 
-  const handleBack = () => {
-    navigate(-1);
-  };
-
   return (
     <div className="p-3 md:p-4 space-y-4 font-sans bg-[#F8FAFC] min-h-screen">
       <div className="max-w-7xl mx-auto space-y-4">
-        {/* Header with Back Button */}
+        {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-center gap-3">
             
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Leave Management</h1>
-              <p className="text-xs text-gray-500 mt-0.5">Manage your leave requests and student applications</p>
+              <p className="text-sm text-gray-500 mt-0.5">Manage student leave applications for your classes</p>
             </div>
           </div>
         </div>
@@ -276,8 +261,8 @@ export default function Leave() {
             <div className="px-4 py-3 border-b border-gray-100">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-gray-800">Student Leave Requests</h2>
-                  <p className="text-xs text-gray-500 mt-0.5">
+                  <h2 className="text-base font-semibold text-gray-800">Student Leave Requests</h2>
+                  <p className="text-sm text-gray-500 mt-0.5">
                     {studentLeaves.length > 0 
                       ? `${studentLeaves.length} student requests` 
                       : "Student leave requests for your classes"}
@@ -298,14 +283,14 @@ export default function Leave() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-100">
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Student</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Class</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Type</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">From</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">To</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Reason</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Action</th>
+                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Student</th>
+                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Class</th>
+                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Type</th>
+                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">From</th>
+                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">To</th>
+                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Reason</th>
+                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Status</th>
+                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -331,7 +316,7 @@ export default function Leave() {
                         <td className="px-4 py-2.5 capitalize text-gray-600">{s.leave_type}</td>
                         <td className="px-4 py-2.5 text-gray-600">{s.start_date}</td>
                         <td className="px-4 py-2.5 text-gray-600">{s.end_date}</td>
-                        <td className="px-4 py-2.5 text-gray-600 max-w-[120px] truncate">{s.reason}</td>
+                        <td className="px-4 py-2.5 text-gray-600 max-w-[160px] truncate" title={s.reason}>{s.reason}</td>
                         <td className="px-4 py-2.5">
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
@@ -386,25 +371,25 @@ export default function Leave() {
               {/* Student Leaves Pagination */}
               {!loadingStudentLeaves && studentLeaves.length > 0 && studentTotalPages > 1 && (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 border-t border-gray-100">
-                  <div className="text-xs text-gray-500">
+                  <div className="text-sm text-gray-500">
                     Showing {((studentPage - 1) * itemsPerPage) + 1} to{' '}
                     {Math.min(studentPage * itemsPerPage, studentLeaves.length)} of {studentLeaves.length}
                   </div>
-                  <div className="flex gap-1">
+                  <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => setStudentPage(prev => Math.max(prev - 1, 1))}
                       disabled={studentPage === 1}
-                      className="px-3 py-1 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition bg-white text-gray-600"
+                      className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition bg-white text-gray-600"
                     >
                       Previous
                     </button>
-                    <span className="px-3 py-1 text-xs text-gray-500">
+                    <span className="px-3 py-1.5 text-sm text-gray-500">
                       Page {studentPage} of {studentTotalPages}
                     </span>
                     <button
                       onClick={() => setStudentPage(prev => Math.min(prev + 1, studentTotalPages))}
                       disabled={studentPage === studentTotalPages}
-                      className="px-3 py-1 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition bg-white text-gray-600"
+                      className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition bg-white text-gray-600"
                     >
                       Next
                     </button>
@@ -413,7 +398,6 @@ export default function Leave() {
               )}
             </div>
           </div>
-        )}
       </div>
     </div>
   );
