@@ -20,23 +20,37 @@ import {
     Tooltip,
     Legend
 } from 'recharts';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
-const StatCard = ({ title, value, color = 'text-[#f86730]', icon, bgColor = 'bg-orange-50' }) => (
-    <div className="h-full bg-white rounded-xl border border-gray-100 p-4 hover:shadow-md transition-all duration-200 hover:border-[#f86730]/20">
-        <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-                {title}
-            </p>
-            <div className={`p-2 rounded-xl ${bgColor}`}>
-                {icon && <span className={`text-sm ${color}`}>{icon}</span>}
+const StatCard = ({ title, value, color = 'text-[#f86730]', icon, bgColor = 'bg-orange-50', to }) => {
+    const content = (
+        <div className="h-full bg-white rounded-xl border border-gray-100 p-4 hover:shadow-md transition-all duration-200 hover:border-[#f86730]/30 group">
+            <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wider group-hover:text-[#0F172A] transition-colors">
+                    {title}
+                </p>
+                <div className={`p-2 rounded-xl ${bgColor}`}>
+                    {icon && <span className={`text-sm ${color}`}>{icon}</span>}
+                </div>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+                <p className={`text-2xl font-bold ${color}`}>
+                    {value}
+                </p>
+                {to && (
+                    <span className="text-[11px] font-medium text-gray-400 group-hover:text-[#f86730] transition-colors">
+                        View →
+                    </span>
+                )}
             </div>
         </div>
-        <p className={`text-2xl font-bold ${color}`}>
-            {value}
-        </p>
-    </div>
-);
+    );
+
+    if (to) {
+        return <Link to={to} className="block h-full">{content}</Link>;
+    }
+    return content;
+};
 
 const getCategoryColor = (index) => {
     const colors = [
@@ -70,6 +84,13 @@ const getCategoryBgColor = (index) => {
     return bgColors[index % bgColors.length];
 };
 
+const PRIORITY_COLORS = {
+    critical: '#dc2626',
+    high: '#f97316',
+    medium: '#eab308',
+    low: '#22c55e',
+};
+
 const AnalyticsChart = ({ title, data, type = 'bar', colors }) => {
     if (type === 'pie') {
         return (
@@ -91,7 +112,10 @@ const AnalyticsChart = ({ title, data, type = 'bar', colors }) => {
                                 labelLine={false}
                             >
                                 {data.map((entry, index) => (
-                                    <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />
+                                    <Cell
+                                        key={`cell-${index}`}
+                                        fill={entry.color || colors[index % colors.length]}
+                                    />
                                 ))}
                             </Pie>
                             <Tooltip 
@@ -251,29 +275,41 @@ const TicketAnalytics = () => {
             </div>
 
             {/* Stats Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <StatCard
                     title="Total Tickets"
                     value={analytics.total_tickets}
                     color="text-[#f86730]"
                     icon={<FaTicketAlt />}
                     bgColor="bg-orange-50"
+                    to="/tickets"
                 />
 
                 <StatCard
                     title="Open Tickets"
-                    value={analytics.by_status?.find(s => s.status === "Open")?.count || 0}
+                    value={analytics.by_status?.find(s => s.status?.toLowerCase() === "open")?.count || 0}
                     color="text-blue-500"
                     icon={<FaFolderOpen />}
                     bgColor="bg-blue-50"
+                    to="/tickets?status=Open"
+                />
+
+                <StatCard
+                    title="Critical Priority"
+                    value={analytics.by_priority?.find(p => p.priority?.toLowerCase() === "critical")?.count || 0}
+                    color="text-red-600"
+                    icon={<FaExclamationTriangle />}
+                    bgColor="bg-red-50"
+                    to="/tickets?priority=Critical"
                 />
 
                 <StatCard
                     title="High Priority"
-                    value={analytics.by_priority?.find(p => p.priority === "High")?.count || 0}
-                    color="text-red-500"
+                    value={analytics.by_priority?.find(p => p.priority?.toLowerCase() === "high")?.count || 0}
+                    color="text-amber-600"
                     icon={<FaExclamationTriangle />}
-                    bgColor="bg-red-50"
+                    bgColor="bg-amber-50"
+                    to="/tickets?priority=High"
                 />
 
                 <StatCard
@@ -282,6 +318,7 @@ const TicketAnalytics = () => {
                     color="text-purple-500"
                     icon={<FaTags />}
                     bgColor="bg-purple-50"
+                    to="/tickets"
                 />
             </div>
 
@@ -303,7 +340,8 @@ const TicketAnalytics = () => {
                         title="Tickets by Priority"
                         data={analytics.by_priority.map(item => ({
                             ...item,
-                            name: item.priority
+                            name: item.priority,
+                            color: PRIORITY_COLORS[item.priority?.toLowerCase()]
                         }))}
                         type="pie"
                         colors={COLORS}
@@ -325,9 +363,10 @@ const TicketAnalytics = () => {
                             const bgColor = getCategoryBgColor(index);
 
                             return (
-                                <div
+                                <Link
                                     key={index}
-                                    className="border border-gray-100 rounded-xl p-3 hover:shadow-md hover:border-[#f86730]/20 transition-all duration-200"
+                                    to={`/tickets?category=${encodeURIComponent(item.category_name)}`}
+                                    className="block border border-gray-100 rounded-xl p-3 hover:shadow-md hover:border-[#f86730]/30 transition-all duration-200 group"
                                 >
                                     <div className="flex justify-between items-start mb-2">
                                         <div className="flex items-center space-x-2">
@@ -335,7 +374,7 @@ const TicketAnalytics = () => {
                                                 className="w-2 h-2 rounded-full" 
                                                 style={{ backgroundColor: color }}
                                             ></div>
-                                            <span className="font-medium text-gray-700 text-sm truncate">
+                                            <span className="font-medium text-gray-700 group-hover:text-[#f86730] transition-colors text-sm truncate">
                                                 {item.category_name}
                                             </span>
                                         </div>
@@ -360,11 +399,12 @@ const TicketAnalytics = () => {
                                             ></div>
                                         </div>
 
-                                        <div className="text-[10px] text-gray-400">
-                                            {item.count} of {analytics.total_tickets} total tickets
+                                        <div className="flex items-center justify-between text-[10px] text-gray-400">
+                                            <span>{item.count} of {analytics.total_tickets} total tickets</span>
+                                            <span className="font-medium text-gray-400 group-hover:text-[#f86730] transition-colors">View →</span>
                                         </div>
                                     </div>
-                                </div>
+                                </Link>
                             );
                         })}
                     </div>

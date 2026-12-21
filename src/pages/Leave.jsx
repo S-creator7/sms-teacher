@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
   createEmployeeLeave,
-  getEmployeeLeaveList,
   getStudentLeaveList,
   manageStudentLeave,
 } from "../Utility/leaveApi";
@@ -33,14 +32,11 @@ export default function Leave() {
     reason: "",
   });
   const [submitting, setSubmitting] = useState(false);
-  const [leaveHistory, setLeaveHistory] = useState([]);
-  const [loadingHistory, setLoadingHistory] = useState(false);
   const [studentLeaves, setStudentLeaves] = useState([]);
   const [loadingStudentLeaves, setLoadingStudentLeaves] = useState(false);
   const [actioningId, setActioningId] = useState(null);
 
   // Pagination states
-  const [historyPage, setHistoryPage] = useState(1);
   const [studentPage, setStudentPage] = useState(1);
   const itemsPerPage = 10;
 
@@ -48,13 +44,6 @@ export default function Leave() {
     () => form.leave_type && form.start_date && form.end_date && form.reason?.trim().length,
     [form]
   );
-
-  // Paginated data for history
-  const paginatedHistory = useMemo(() => {
-    const start = (historyPage - 1) * itemsPerPage;
-    const end = start + itemsPerPage;
-    return leaveHistory.slice(start, end);
-  }, [leaveHistory, historyPage]);
 
   // Paginated data for student leaves
   const paginatedStudentLeaves = useMemo(() => {
@@ -64,39 +53,16 @@ export default function Leave() {
   }, [studentLeaves, studentPage]);
 
   // Total pages
-  const historyTotalPages = Math.ceil(leaveHistory.length / itemsPerPage);
   const studentTotalPages = Math.ceil(studentLeaves.length / itemsPerPage);
 
   useEffect(() => {
-    refreshHistory();
     refreshStudentLeaves();
   }, []);
 
   // Reset pages when data changes
   useEffect(() => {
-    setHistoryPage(1);
-  }, [leaveHistory.length]);
-
-  useEffect(() => {
     setStudentPage(1);
   }, [studentLeaves.length]);
-
-  async function refreshHistory() {
-    try {
-      setLoadingHistory(true);
-      const res = await getEmployeeLeaveList();
-      const arr = Array.isArray(res?.resources?.data)
-        ? res.resources.data
-        : Array.isArray(res?.data)
-        ? res.data
-        : [];
-      setLeaveHistory(arr);
-    } catch (e) {
-      toast.error(e?.response?.data?.message || "Failed to load leave history");
-    } finally {
-      setLoadingHistory(false);
-    }
-  }
 
   async function refreshStudentLeaves() {
     try {
@@ -136,8 +102,6 @@ export default function Leave() {
       await createEmployeeLeave(form);
       toast.success("Leave request submitted successfully!");
       setForm({ leave_type: "sick", start_date: "", end_date: "", reason: "" });
-      setTab("history");
-      refreshHistory();
     } catch (e) {
       toast.error(e?.response?.data?.message || "Failed to submit leave");
     } finally {
@@ -181,7 +145,6 @@ export default function Leave() {
         <div className="flex gap-1.5 bg-white p-0.5 rounded-lg shadow-sm border border-gray-200 w-full sm:w-auto">
           {[
             { key: "request", label: "New Leave" },
-            { key: "history", label: "My History" },
             { key: "students", label: "Student Requests" },
           ].map((t) => (
             <button
@@ -305,114 +268,6 @@ export default function Leave() {
                 </button>
               </div>
             </form>
-          </div>
-        )}
-
-        {tab === "history" && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-            <div className="px-4 py-3 border-b border-gray-100">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-gray-800">My Leave History</h2>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {leaveHistory.length > 0 
-                      ? `${leaveHistory.length} leave applications` 
-                      : "Your past leave applications"}
-                  </p>
-                </div>
-                <button
-                  onClick={refreshHistory}
-                  className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition bg-white text-gray-600"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                  Refresh
-                </button>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-gray-100">
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Type</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Start</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">End</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Reason</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider">Remark</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loadingHistory ? (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-gray-500 text-sm">
-                        <div className="inline-block animate-spin rounded-full h-6 w-6 border-2 border-[#f86730] border-t-transparent"></div>
-                        <p className="mt-2">Loading...</p>
-                      </td>
-                    </tr>
-                  ) : paginatedHistory?.length ? (
-                    paginatedHistory.map((l) => (
-                      <tr key={l.employee_leave_id} className="border-b border-gray-50 hover:bg-gray-50/50 transition">
-                        <td className="px-4 py-2.5 capitalize font-medium text-gray-800">{l.leave_type}</td>
-                        <td className="px-4 py-2.5 text-gray-600">{l.start_date}</td>
-                        <td className="px-4 py-2.5 text-gray-600">{l.end_date}</td>
-                        <td className="px-4 py-2.5 text-gray-600 max-w-[150px] truncate">{l.reason}</td>
-                        <td className="px-4 py-2.5">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                              l.leave_status === "Approved"
-                                ? "bg-green-50 text-green-700"
-                                : l.leave_status === "Rejected"
-                                ? "bg-red-50 text-red-700"
-                                : "bg-yellow-50 text-yellow-700"
-                            }`}
-                          >
-                            {l.leave_status || "Pending"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5 text-gray-500">{l.remark || "—"}</td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-gray-500 text-sm">
-                        No leave history found
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-
-              {/* History Pagination */}
-              {!loadingHistory && leaveHistory.length > 0 && historyTotalPages > 1 && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 border-t border-gray-100">
-                  <div className="text-xs text-gray-500">
-                    Showing {((historyPage - 1) * itemsPerPage) + 1} to{' '}
-                    {Math.min(historyPage * itemsPerPage, leaveHistory.length)} of {leaveHistory.length}
-                  </div>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => setHistoryPage(prev => Math.max(prev - 1, 1))}
-                      disabled={historyPage === 1}
-                      className="px-3 py-1 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition bg-white text-gray-600"
-                    >
-                      Previous
-                    </button>
-                    <span className="px-3 py-1 text-xs text-gray-500">
-                      Page {historyPage} of {historyTotalPages}
-                    </span>
-                    <button
-                      onClick={() => setHistoryPage(prev => Math.min(prev + 1, historyTotalPages))}
-                      disabled={historyPage === historyTotalPages}
-                      className="px-3 py-1 text-xs border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition bg-white text-gray-600"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
         )}
 

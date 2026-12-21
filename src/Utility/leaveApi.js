@@ -19,14 +19,6 @@ export async function createEmployeeLeave(body) {
   return res.data;
 }
 
-// Teacher: Fetch own leave history
-export async function getEmployeeLeaveList() {
-  const res = await axios.get(`${API_ENDPOINT}/v1/teacher/employee-leave-list`, {
-    headers: getAuthHeaders(),
-  });
-  return res.data;
-}
-
 // Teacher: Fetch student leave requests for teacher's classes
 export async function getStudentLeaveList() {
   const res = await axios.get(`${API_ENDPOINT}/v1/teacher/student-leave-list`, {

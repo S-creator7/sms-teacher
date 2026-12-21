@@ -101,6 +101,8 @@ export default function TicketDetails() {
 
     const getPriorityColor = (priority) => {
         switch (priority?.toLowerCase()) {
+            case "critical":
+                return "text-red-700 bg-red-100 border-red-300";
             case "high":
                 return "text-red-600 bg-red-50 border-red-200";
             case "medium":
