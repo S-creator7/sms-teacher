@@ -1,18 +1,33 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
+  createEmployeeLeave,
   getStudentLeaveList,
   manageStudentLeave,
 } from "../Utility/leaveApi";
 
 export default function Leave() {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState("request");
+  const [form, setForm] = useState({
+    leave_type: "sick",
+    start_date: "",
+    end_date: "",
+    reason: "",
+  });
+  const [submitting, setSubmitting] = useState(false);
   const [studentLeaves, setStudentLeaves] = useState([]);
   const [loadingStudentLeaves, setLoadingStudentLeaves] = useState(false);
   const [actioningId, setActioningId] = useState(null);
 
-  // Pagination state
+  // Pagination states
   const [studentPage, setStudentPage] = useState(1);
   const itemsPerPage = 10;
+
+  const hasForm = useMemo(
+    () => form.leave_type && form.start_date && form.end_date && form.reason?.trim().length,
+    [form]
+  );
 
   // Paginated data for student leaves
   const paginatedStudentLeaves = useMemo(() => {
@@ -28,7 +43,7 @@ export default function Leave() {
     refreshStudentLeaves();
   }, []);
 
-  // Reset page when data changes
+  // Reset pages when data changes
   useEffect(() => {
     setStudentPage(1);
   }, [studentLeaves.length]);
@@ -51,6 +66,30 @@ export default function Leave() {
       toast.error(e?.response?.data?.message || "Failed to load student leaves");
     } finally {
       setLoadingStudentLeaves(false);
+    }
+  }
+
+  async function submitLeave(e) {
+    e?.preventDefault?.();
+    if (!hasForm) return;
+    const today = getTodayLocalISO();
+    if (form.start_date < today || form.end_date < today) {
+      toast.error("Past dates are not allowed. Please select today or a future date.");
+      return;
+    }
+    if (form.end_date < form.start_date) {
+      toast.error("End date cannot be earlier than start date.");
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await createEmployeeLeave(form);
+      toast.success("Leave request submitted successfully!");
+      setForm({ leave_type: "sick", start_date: "", end_date: "", reason: "" });
+    } catch (e) {
+      toast.error(e?.response?.data?.message || "Failed to submit leave");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -87,7 +126,138 @@ export default function Leave() {
           </div>
         </div>
 
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
+        {/* Tabs */}
+        <div className="flex gap-1.5 bg-white p-0.5 rounded-lg shadow-sm border border-gray-200 w-full sm:w-auto">
+          {[
+            { key: "request", label: "New Leave" },
+            { key: "students", label: "Student Requests" },
+          ].map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition flex-1 sm:flex-none ${
+                tab === t.key
+                  ? "bg-[#f86730] text-white shadow-sm"
+                  : "text-gray-600 hover:bg-gray-100"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "request" && (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200">
+            <div className="px-4 py-3 border-b border-gray-100">
+              <h2 className="text-sm font-semibold text-gray-800">Submit Leave Request</h2>
+              <p className="text-xs text-gray-500 mt-0.5">Fill in the details to submit a leave request</p>
+            </div>
+            <form className="p-4" onSubmit={submitLeave}>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="col-span-1">
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                    Leave Type <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
+                    value={form.leave_type}
+                    onChange={(e) => setForm((f) => ({ ...f, leave_type: e.target.value }))}
+                  >
+                    {leaveTypes.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="col-span-1">
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                    Start Date <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    min={getTodayLocalISO()}
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
+                    value={form.start_date}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setForm((f) => ({
+                        ...f,
+                        start_date: val,
+                        end_date: f.end_date && val && f.end_date < val ? val : f.end_date,
+                      }));
+                    }}
+                  />
+                </div>
+
+                <div className="col-span-1">
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                    End Date <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    min={
+                      form.start_date && form.start_date >= getTodayLocalISO()
+                        ? form.start_date
+                        : getTodayLocalISO()
+                    }
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
+                    value={form.end_date}
+                    onChange={(e) => setForm((f) => ({ ...f, end_date: e.target.value }))}
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                    Reason <span className="text-red-500">*</span>
+                  </label>
+                  <textarea
+                    rows={4}
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition resize-y"
+                    value={form.reason}
+                    onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))}
+                    placeholder="Enter reason for leave"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row justify-end gap-2 pt-4 mt-4 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setForm({ leave_type: "sick", start_date: "", end_date: "", reason: "" })}
+                  className="px-4 py-2 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 transition text-sm font-medium order-2 sm:order-1"
+                >
+                  Reset Form
+                </button>
+                <button
+                  type="submit"
+                  disabled={!hasForm || submitting}
+                  className={`px-4 py-2 rounded-lg text-white font-medium transition text-sm order-1 sm:order-2 ${
+                    !hasForm || submitting
+                      ? "bg-[#f86730]/60 cursor-not-allowed"
+                      : "bg-[#f86730] hover:bg-[#e55a29] shadow-sm hover:shadow"
+                  }`}
+                >
+                  {submitting ? (
+                    <span className="flex items-center gap-2">
+                      <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      Submitting...
+                    </span>
+                  ) : (
+                    "Submit Leave"
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {tab === "students" && (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200">
             <div className="px-4 py-3 border-b border-gray-100">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>

@@ -6,7 +6,7 @@ export function getStatusBadge(status) {
   const base = "inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide border";
 
   // Green / Emerald
-  if (["PRESENT", "APPROVED", "VERIFIED", "PAID", "ACTIVE", "COMPLETED"].includes(s)) {
+  if (["PRESENT", "APPROVED", "MANAGEMENT_APPROVED", "VERIFIED", "PAID", "ACTIVE", "COMPLETED"].includes(s)) {
     return `${base} bg-emerald-50 text-emerald-800 border-emerald-200`;
   }
   // Amber / Orange
@@ -24,7 +24,7 @@ export function getStatusBadge(status) {
     return `${base} bg-amber-50 text-amber-800 border-amber-200`;
   }
   // Blue
-  if (["ON_LEAVE", "ON_DUTY"].includes(s)) {
+  if (["ON_LEAVE", "ON_DUTY", "HOD_REVIEWED", "PRINCIPAL_REVIEWED"].includes(s)) {
     return `${base} bg-blue-50 text-blue-800 border-blue-200`;
   }
   // Rose / Red
