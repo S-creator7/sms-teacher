@@ -16,6 +16,7 @@ export default function MyAttendanceToday() {
   const { profile, refreshProfile } = useContext(UserContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
   const lockRef = useRef(false);
 
   const today = useMemo(() => profile?.today_attendance || {}, [profile]);
@@ -35,12 +36,21 @@ export default function MyAttendanceToday() {
     ? "Pending"
     : "Not Applicable";
 
-  async function onToggle() {
+  const elapsedMinutes = useMemo(() => {
+    if (!inTime || !isMarked || outTime) return null;
+    const [h = 0, m = 0, s = 0] = String(inTime).split(":").map(Number);
+    const now = new Date();
+    const inDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, s);
+    return Math.max(0, Math.floor((now.getTime() - inDate.getTime()) / 60000));
+  }, [inTime, isMarked, outTime]);
+
+  async function executeToggle() {
     setError("");
     if (outTime || busy || lockRef.current) return;
     lockRef.current = true;
     try {
       setBusy(true);
+      setConfirmLogoutOpen(false);
       // Try browser geolocation; fallback to zeros if unavailable
       const coords = await new Promise((resolve) => {
         if (!navigator.geolocation) return resolve({ latitude: 0, longitude: 0 });
@@ -63,6 +73,15 @@ export default function MyAttendanceToday() {
         lockRef.current = false;
       }, 1000);
     }
+  }
+
+  function onToggle() {
+    if (outTime || busy || lockRef.current) return;
+    if (isMarked && !outTime) {
+      setConfirmLogoutOpen(true);
+      return;
+    }
+    executeToggle();
   }
 
   return (
@@ -129,6 +148,40 @@ export default function MyAttendanceToday() {
           <div className="text-lg font-semibold text-gray-900 mt-1">{approval}</div>
         </div>
       </div>
+
+      {confirmLogoutOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-gray-200">
+            <h3 className="text-lg font-semibold text-gray-900">Confirm Logout</h3>
+            <p className="mt-2 text-sm text-gray-600">
+              You checked in at <strong>{formatTime12hWithSeconds(inTime)}</strong>. Logging out will record your Time Out for today and cannot be undone.
+            </p>
+            {elapsedMinutes !== null && elapsedMinutes < 30 && (
+              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                Warning: You have only been logged in for <strong>{elapsedMinutes} min(s)</strong>. Logging out now will mark today&apos;s attendance as <strong>Absent</strong>.
+              </div>
+            )}
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmLogoutOpen(false)}
+                disabled={busy}
+                className="px-4 py-2 rounded-xl text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeToggle}
+                disabled={busy}
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-[#f86730] hover:bg-[#e55a29] transition-colors disabled:opacity-60"
+              >
+                {busy ? "Logging out..." : "Yes, Logout"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
