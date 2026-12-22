@@ -7,18 +7,6 @@ function getAuthHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-// Teacher: Create new leave request
-export async function createEmployeeLeave(body) {
-  const res = await axios.post(
-    `${API_ENDPOINT}/v1/teacher/employee-leave`,
-    body,
-    {
-      headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
-    }
-  );
-  return res.data;
-}
-
 // Teacher: Fetch student leave requests for teacher's classes
 export async function getStudentLeaveList() {
   const res = await axios.get(`${API_ENDPOINT}/v1/teacher/student-leave-list`, {

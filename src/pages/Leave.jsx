@@ -1,56 +1,33 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "react-hot-toast";
-import {
-  createEmployeeLeave,
-  getStudentLeaveList,
-  manageStudentLeave,
-} from "../Utility/leaveApi";
+import { LuRefreshCw, LuX } from "react-icons/lu";
+import { getStudentLeaveList, manageStudentLeave } from "../Utility/leaveApi";
+
+function formatDate(dt) {
+  if (!dt) return "-";
+  const d = new Date(dt);
+  return Number.isNaN(d.getTime())
+    ? String(dt)
+    : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
 
 export default function Leave() {
-  const navigate = useNavigate();
-  const [tab, setTab] = useState("request");
-  const [form, setForm] = useState({
-    leave_type: "sick",
-    start_date: "",
-    end_date: "",
-    reason: "",
-  });
-  const [submitting, setSubmitting] = useState(false);
   const [studentLeaves, setStudentLeaves] = useState([]);
-  const [loadingStudentLeaves, setLoadingStudentLeaves] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [actioningId, setActioningId] = useState(null);
 
-  // Pagination states
-  const [studentPage, setStudentPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [classFilter, setClassFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const itemsPerPage = 10;
 
-  const hasForm = useMemo(
-    () => form.leave_type && form.start_date && form.end_date && form.reason?.trim().length,
-    [form]
-  );
-
-  // Paginated data for student leaves
-  const paginatedStudentLeaves = useMemo(() => {
-    const start = (studentPage - 1) * itemsPerPage;
-    const end = start + itemsPerPage;
-    return studentLeaves.slice(start, end);
-  }, [studentLeaves, studentPage]);
-
-  // Total pages
-  const studentTotalPages = Math.ceil(studentLeaves.length / itemsPerPage);
-
-  useEffect(() => {
-    refreshStudentLeaves();
-  }, []);
-
-  // Reset pages when data changes
-  useEffect(() => {
-    setStudentPage(1);
-  }, [studentLeaves.length]);
+  const [modalAction, setModalAction] = useState(null);
+  const [remarkInput, setRemarkInput] = useState("");
 
   async function refreshStudentLeaves() {
     try {
-      setLoadingStudentLeaves(true);
+      setLoading(true);
       const res = await getStudentLeaveList();
       const arr = Array.isArray(res?.resources?.data?.leaveList)
         ? res.resources.data.leaveList
@@ -65,340 +42,407 @@ export default function Leave() {
     } catch (e) {
       toast.error(e?.response?.data?.message || "Failed to load student leaves");
     } finally {
-      setLoadingStudentLeaves(false);
+      setLoading(false);
     }
   }
 
-  async function submitLeave(e) {
+  useEffect(() => {
+    refreshStudentLeaves();
+  }, []);
+
+  const classOptions = useMemo(() => {
+    const map = new Map();
+    studentLeaves.forEach((s) => {
+      if (!s.classroom_id && !s.class_name) return;
+      const key = String(s.classroom_id || `${s.class_name}-${s.section_name || ""}`);
+      if (!map.has(key)) {
+        map.set(key, `${s.class_name || ""}${s.section_name ? ` • ${s.section_name}` : ""}`);
+      }
+    });
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [studentLeaves]);
+
+  const counts = useMemo(() => {
+    const total = studentLeaves.length;
+    const pending = studentLeaves.filter((s) => (s.leave_status || "").toLowerCase() === "pending").length;
+    const approved = studentLeaves.filter((s) => (s.leave_status || "").toLowerCase() === "approved").length;
+    const rejected = studentLeaves.filter((s) => (s.leave_status || "").toLowerCase() === "rejected").length;
+    return { total, pending, approved, rejected };
+  }, [studentLeaves]);
+
+  const filteredLeaves = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return studentLeaves.filter((s) => {
+      if (statusFilter !== "ALL" && (s.leave_status || "").toLowerCase() !== statusFilter.toLowerCase()) {
+        return false;
+      }
+      const clsKey = String(s.classroom_id || `${s.class_name || ""}-${s.section_name || ""}`);
+      if (classFilter !== "ALL" && clsKey !== classFilter) {
+        return false;
+      }
+      if (q) {
+        const fullName = [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(" ");
+        const hay = `${fullName} ${s.admission_number || ""} ${s.leave_type || ""} ${s.reason || ""} ${s.remark || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [studentLeaves, statusFilter, classFilter, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredLeaves.length / itemsPerPage));
+  const paginatedLeaves = useMemo(() => {
+    const start = (page - 1) * itemsPerPage;
+    return filteredLeaves.slice(start, start + itemsPerPage);
+  }, [filteredLeaves, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, classFilter, search, studentLeaves.length]);
+
+  function openActionModal(leave, status) {
+    setModalAction({ leave, status });
+    setRemarkInput(status === "Approved" ? "Handled by teacher" : "");
+  }
+
+  function closeActionModal() {
+    if (actioningId != null) return;
+    setModalAction(null);
+    setRemarkInput("");
+  }
+
+  async function confirmStudentLeaveAction(e) {
     e?.preventDefault?.();
-    if (!hasForm) return;
-    const today = getTodayLocalISO();
-    if (form.start_date < today || form.end_date < today) {
-      toast.error("Past dates are not allowed. Please select today or a future date.");
-      return;
-    }
-    if (form.end_date < form.start_date) {
-      toast.error("End date cannot be earlier than start date.");
-      return;
-    }
+    if (!modalAction?.leave) return;
+    const { leave, status } = modalAction;
     try {
-      setSubmitting(true);
-      await createEmployeeLeave(form);
-      toast.success("Leave request submitted successfully!");
-      setForm({ leave_type: "sick", start_date: "", end_date: "", reason: "" });
-    } catch (e) {
-      toast.error(e?.response?.data?.message || "Failed to submit leave");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleStudentLeaveAction(id, status) {
-    let remark = "";
-    if (status === "Rejected") {
-      const input = prompt("Add remark (optional)");
-      if (input === null) return;
-      remark = input.trim();
-    }
-    try {
-      setActioningId(id);
-      await manageStudentLeave(id, { status, remark });
+      setActioningId(leave.student_leave_id);
+      await manageStudentLeave(leave.student_leave_id, {
+        status,
+        remark: remarkInput.trim() || (status === "Approved" ? "Handled by teacher" : ""),
+      });
       toast.success(`Student leave ${status.toLowerCase()} successfully`);
-      refreshStudentLeaves();
-    } catch (e) {
-      toast.error(e?.response?.data?.message || `Failed to ${status.toLowerCase()} leave`);
+      setModalAction(null);
+      setRemarkInput("");
+      await refreshStudentLeaves();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || `Failed to ${status.toLowerCase()} leave`);
     } finally {
       setActioningId(null);
     }
   }
 
   return (
-    <div className="p-3 md:p-4 space-y-4 font-sans bg-[#F8FAFC] min-h-screen">
-      <div className="max-w-7xl mx-auto space-y-4">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3">
-            
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Leave Management</h1>
-              <p className="text-sm text-gray-500 mt-0.5">Manage student leave applications for your classes</p>
+    <div className="p-3 sm:p-4 md:p-6">
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200">
+        <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">Student Leave Requests</h1>
+            <p className="text-xs text-gray-600">Review, approve, or reject leave requests submitted by students in your classes</p>
+          </div>
+          <button
+            type="button"
+            onClick={refreshStudentLeaves}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#f86730] hover:bg-[#e55a29] text-white text-sm font-medium transition-all shadow-sm disabled:opacity-50"
+          >
+            <LuRefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            {loading ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
+
+        <div className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { key: "ALL", label: "All", count: counts.total },
+                { key: "Pending", label: "Pending", count: counts.pending },
+                { key: "Approved", label: "Approved", count: counts.approved },
+                { key: "Rejected", label: "Rejected", count: counts.rejected },
+              ].map((item) => {
+                const active = statusFilter.toLowerCase() === item.key.toLowerCase();
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setStatusFilter(item.key)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition ${
+                      active
+                        ? "bg-[#f86730] text-white border-[#f86730] shadow-sm"
+                        : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                        active ? "bg-white/20 text-white" : "bg-gray-200 text-gray-700"
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={classFilter}
+                onChange={(e) => setClassFilter(e.target.value)}
+                className="border border-gray-300 rounded-lg px-3 py-2 text-xs sm:text-sm bg-white focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] outline-none"
+              >
+                <option value="ALL">All Classes</option>
+                {classOptions.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search student, admission no, reason..."
+                className="border border-gray-300 rounded-lg px-3 py-2 text-xs sm:text-sm w-60 bg-white focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] outline-none"
+              />
+
+              {(statusFilter !== "ALL" || classFilter !== "ALL" || search) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter("ALL");
+                    setClassFilter("ALL");
+                    setSearch("");
+                  }}
+                  className="text-xs font-medium text-gray-600 hover:text-[#f86730] hover:underline px-1.5"
+                >
+                  Clear
+                </button>
+              )}
             </div>
           </div>
-        </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1.5 bg-white p-0.5 rounded-lg shadow-sm border border-gray-200 w-full sm:w-auto">
-          {[
-            { key: "request", label: "New Leave" },
-            { key: "students", label: "Student Requests" },
-          ].map((t) => (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition flex-1 sm:flex-none ${
-                tab === t.key
-                  ? "bg-[#f86730] text-white shadow-sm"
-                  : "text-gray-600 hover:bg-gray-100"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+          <div className="overflow-x-auto border border-gray-200 rounded-xl">
+            <table className="min-w-full text-sm">
+              <thead className="bg-[#0F172A]/5 text-[#0F172A]">
+                <tr>
+                  <th className="text-left px-3 py-2.5 font-semibold text-xs">Sr No.</th>
+                  <th className="text-left px-3 py-2.5 font-semibold text-xs">Student</th>
+                  <th className="text-left px-3 py-2.5 font-semibold text-xs">Class</th>
+                  <th className="text-left px-3 py-2.5 font-semibold text-xs">Type</th>
+                  <th className="text-left px-3 py-2.5 font-semibold text-xs">Dates</th>
+                  <th className="text-left px-3 py-2.5 font-semibold text-xs">Reason</th>
+                  <th className="text-left px-3 py-2.5 font-semibold text-xs">Status</th>
+                  <th className="text-left px-3 py-2.5 font-semibold text-xs">Remark</th>
+                  <th className="text-left px-3 py-2.5 font-semibold text-xs">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  [...Array(6)].map((_, i) => (
+                    <tr key={i} className="animate-pulse odd:bg-white even:bg-gray-50">
+                      {Array.from({ length: 9 }).map((__, j) => (
+                        <td key={j} className="px-3 py-3"><div className="h-4 bg-gray-100 rounded" /></td>
+                      ))}
+                    </tr>
+                  ))
+                ) : paginatedLeaves.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="px-3 py-8 text-center text-gray-500 text-sm">
+                      No student leave requests found
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedLeaves.map((s, idx) => {
+                    const fullName = [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(" ") || "Student";
+                    const statusLower = (s.leave_status || "").toLowerCase();
+                    const isPending = statusLower === "pending";
+                    return (
+                      <tr key={s.student_leave_id} className="hover:bg-[#f86730]/5 odd:bg-white even:bg-gray-50 transition-colors">
+                        <td className="px-3 py-2.5 text-gray-700 font-medium">
+                          {(page - 1) * itemsPerPage + idx + 1}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-semibold text-[#0F172A] capitalize">{fullName}</div>
+                          {s.admission_number && (
+                            <div className="text-[11px] text-gray-500">Adm: {s.admission_number}</div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-gray-700 whitespace-nowrap">
+                          {s.class_name}{s.section_name ? ` • ${s.section_name}` : ""}
+                        </td>
+                        <td className="px-3 py-2.5 capitalize text-gray-700">{s.leave_type || "-"}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          <div className="text-xs font-medium text-gray-800">
+                            {formatDate(s.start_date)} → {formatDate(s.end_date)}
+                          </div>
+                          {s.created_at && (
+                            <div className="text-[11px] text-gray-500">Applied: {formatDate(s.created_at)}</div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-gray-700 max-w-[200px]">
+                          <div className="line-clamp-2 text-xs whitespace-pre-wrap break-words">
+                            {s.reason?.trim() || "-"}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
+                              statusLower === "approved"
+                                ? "bg-green-100 text-green-700 border-green-200"
+                                : statusLower === "rejected"
+                                ? "bg-red-100 text-red-700 border-red-200"
+                                : "bg-amber-100 text-amber-800 border-amber-200"
+                            }`}
+                          >
+                            {s.leave_status || "Pending"}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-xs text-gray-600 max-w-[160px] break-words">
+                          {s.remark?.trim() || "-"}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {isPending ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={actioningId === s.student_leave_id}
+                                onClick={() => openActionModal(s, "Approved")}
+                                className="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xs font-medium transition disabled:opacity-50"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actioningId === s.student_leave_id}
+                                onClick={() => openActionModal(s, "Rejected")}
+                                className="px-2.5 py-1 rounded-lg border border-red-600 text-red-600 hover:bg-red-600 hover:text-white text-xs font-medium transition disabled:opacity-50"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={actioningId === s.student_leave_id}
+                              onClick={() => openActionModal(s, statusLower === "approved" ? "Rejected" : "Approved")}
+                              className="px-2.5 py-1 rounded-lg border border-[#0F172A] text-[#0F172A] hover:bg-[#0F172A] hover:text-white text-xs font-medium transition disabled:opacity-50"
+                            >
+                              Update
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
 
-        {tab === "request" && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-            <div className="px-4 py-3 border-b border-gray-100">
-              <h2 className="text-sm font-semibold text-gray-800">Submit Leave Request</h2>
-              <p className="text-xs text-gray-500 mt-0.5">Fill in the details to submit a leave request</p>
+          {!loading && filteredLeaves.length > 0 && (
+            <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+              <div className="text-xs text-gray-600">
+                Page {page} of {totalPages} • Total {filteredLeaves.length}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3.5 py-1.5 rounded-lg border border-[#f86730] text-[#f86730] hover:bg-[#f86730] hover:text-white text-xs font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#f86730]"
+                >
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3.5 py-1.5 rounded-lg border border-[#f86730] text-[#f86730] hover:bg-[#f86730] hover:text-white text-xs font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#f86730]"
+                >
+                  Next
+                </button>
+              </div>
             </div>
-            <form className="p-4" onSubmit={submitLeave}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="col-span-1">
-                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
-                    Leave Type <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
-                    value={form.leave_type}
-                    onChange={(e) => setForm((f) => ({ ...f, leave_type: e.target.value }))}
-                  >
-                    {leaveTypes.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+          )}
+        </div>
+      </div>
 
-                <div className="col-span-1">
-                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
-                    Start Date <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    min={getTodayLocalISO()}
-                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
-                    value={form.start_date}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setForm((f) => ({
-                        ...f,
-                        start_date: val,
-                        end_date: f.end_date && val && f.end_date < val ? val : f.end_date,
-                      }));
-                    }}
-                  />
+      {modalAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-xl shadow-xl border border-gray-200 w-full max-w-md overflow-hidden">
+            <div className="px-4 py-3 bg-[#0F172A]/5 border-b border-gray-200 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#0F172A]">
+                {modalAction.status === "Approved" ? "Approve Student Leave" : "Reject Student Leave"}
+              </h3>
+              <button
+                type="button"
+                onClick={closeActionModal}
+                className="p-1 rounded-lg text-gray-500 hover:bg-gray-200"
+              >
+                <LuX className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={confirmStudentLeaveAction} className="p-4 space-y-3">
+              <div className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-1">
+                <div>
+                  <span className="font-semibold text-[#0F172A]">Student:</span>{" "}
+                  {[modalAction.leave.first_name, modalAction.leave.middle_name, modalAction.leave.last_name]
+                    .filter(Boolean)
+                    .join(" ")}
                 </div>
-
-                <div className="col-span-1">
-                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
-                    End Date <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    min={
-                      form.start_date && form.start_date >= getTodayLocalISO()
-                        ? form.start_date
-                        : getTodayLocalISO()
-                    }
-                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition"
-                    value={form.end_date}
-                    onChange={(e) => setForm((f) => ({ ...f, end_date: e.target.value }))}
-                  />
+                <div>
+                  <span className="font-semibold text-[#0F172A]">Dates:</span>{" "}
+                  {formatDate(modalAction.leave.start_date)} → {formatDate(modalAction.leave.end_date)}
                 </div>
-
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
-                    Reason <span className="text-red-500">*</span>
-                  </label>
-                  <textarea
-                    rows={4}
-                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#f86730] focus:ring-2 focus:ring-[#f86730]/20 transition resize-y"
-                    value={form.reason}
-                    onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))}
-                    placeholder="Enter reason for leave"
-                  />
+                <div>
+                  <span className="font-semibold text-[#0F172A]">Reason:</span>{" "}
+                  {modalAction.leave.reason?.trim() || "-"}
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row justify-end gap-2 pt-4 mt-4 border-t border-gray-100">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                  Remark (optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={remarkInput}
+                  onChange={(e) => setRemarkInput(e.target.value)}
+                  placeholder="Enter remark..."
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setForm({ leave_type: "sick", start_date: "", end_date: "", reason: "" })}
-                  className="px-4 py-2 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 transition text-sm font-medium order-2 sm:order-1"
+                  onClick={closeActionModal}
+                  disabled={actioningId != null}
+                  className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs font-medium"
                 >
-                  Reset Form
+                  Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={!hasForm || submitting}
-                  className={`px-4 py-2 rounded-lg text-white font-medium transition text-sm order-1 sm:order-2 ${
-                    !hasForm || submitting
-                      ? "bg-[#f86730]/60 cursor-not-allowed"
-                      : "bg-[#f86730] hover:bg-[#e55a29] shadow-sm hover:shadow"
+                  disabled={actioningId != null}
+                  className={`px-4 py-2 rounded-lg text-white text-xs font-medium transition disabled:opacity-50 ${
+                    modalAction.status === "Approved"
+                      ? "bg-green-600 hover:bg-green-700"
+                      : "bg-red-600 hover:bg-red-700"
                   }`}
                 >
-                  {submitting ? (
-                    <span className="flex items-center gap-2">
-                      <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                      Submitting...
-                    </span>
-                  ) : (
-                    "Submit Leave"
-                  )}
+                  {actioningId != null
+                    ? "Saving..."
+                    : modalAction.status === "Approved"
+                    ? "Confirm Approve"
+                    : "Confirm Reject"}
                 </button>
               </div>
             </form>
           </div>
-        )}
-
-        {tab === "students" && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-            <div className="px-4 py-3 border-b border-gray-100">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-semibold text-gray-800">Student Leave Requests</h2>
-                  <p className="text-sm text-gray-500 mt-0.5">
-                    {studentLeaves.length > 0 
-                      ? `${studentLeaves.length} student requests` 
-                      : "Student leave requests for your classes"}
-                  </p>
-                </div>
-                <button
-                  onClick={refreshStudentLeaves}
-                  className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition bg-white text-gray-600"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                  Refresh
-                </button>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-gray-100">
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Student</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Class</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Type</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">From</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">To</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Reason</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Status</th>
-                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loadingStudentLeaves ? (
-                    <tr>
-                      <td colSpan={8} className="px-4 py-8 text-center text-gray-500 text-sm">
-                        <div className="inline-block animate-spin rounded-full h-6 w-6 border-2 border-[#f86730] border-t-transparent"></div>
-                        <p className="mt-2">Loading...</p>
-                      </td>
-                    </tr>
-                  ) : paginatedStudentLeaves?.length ? (
-                    paginatedStudentLeaves.map((s) => (
-                      <tr key={s.student_leave_id} className="border-b border-gray-50 hover:bg-gray-50/50 transition">
-                        <td className="px-4 py-2.5">
-                          <div className="font-medium text-gray-800">
-                            {s.first_name} {s.last_name}
-                          </div>
-                          <div className="text-xs text-gray-500">Adm: {s.admission_number}</div>
-                        </td>
-                        <td className="px-4 py-2.5 text-gray-600">
-                          {s.class_name} - {s.section_name}
-                        </td>
-                        <td className="px-4 py-2.5 capitalize text-gray-600">{s.leave_type}</td>
-                        <td className="px-4 py-2.5 text-gray-600">{s.start_date}</td>
-                        <td className="px-4 py-2.5 text-gray-600">{s.end_date}</td>
-                        <td className="px-4 py-2.5 text-gray-600 max-w-[160px] truncate" title={s.reason}>{s.reason}</td>
-                        <td className="px-4 py-2.5">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                              s.leave_status === "Approved"
-                                ? "bg-green-50 text-green-700"
-                                : s.leave_status === "Rejected"
-                                ? "bg-red-50 text-red-700"
-                                : "bg-yellow-50 text-yellow-700"
-                            }`}
-                          >
-                            {s.leave_status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <div className="flex gap-1.5">
-                            <button
-                              disabled={actioningId === s.student_leave_id || s.leave_status !== "Pending"}
-                              onClick={() => handleStudentLeaveAction(s.student_leave_id, "Approved")}
-                              className={`px-3 py-1 rounded-lg text-xs font-medium transition ${
-                                actioningId === s.student_leave_id || s.leave_status !== "Pending"
-                                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                                  : "bg-green-50 text-green-700 hover:bg-green-100"
-                              }`}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              disabled={actioningId === s.student_leave_id || s.leave_status !== "Pending"}
-                              onClick={() => handleStudentLeaveAction(s.student_leave_id, "Rejected")}
-                              className={`px-3 py-1 rounded-lg text-xs font-medium transition ${
-                                actioningId === s.student_leave_id || s.leave_status !== "Pending"
-                                  ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-                                  : "bg-red-50 text-red-700 hover:bg-red-100"
-                              }`}
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={8} className="px-4 py-8 text-center text-gray-500 text-sm">
-                        No student leave requests
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-
-              {/* Student Leaves Pagination */}
-              {!loadingStudentLeaves && studentLeaves.length > 0 && studentTotalPages > 1 && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 border-t border-gray-100">
-                  <div className="text-sm text-gray-500">
-                    Showing {((studentPage - 1) * itemsPerPage) + 1} to{' '}
-                    {Math.min(studentPage * itemsPerPage, studentLeaves.length)} of {studentLeaves.length}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => setStudentPage(prev => Math.max(prev - 1, 1))}
-                      disabled={studentPage === 1}
-                      className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition bg-white text-gray-600"
-                    >
-                      Previous
-                    </button>
-                    <span className="px-3 py-1.5 text-sm text-gray-500">
-                      Page {studentPage} of {studentTotalPages}
-                    </span>
-                    <button
-                      onClick={() => setStudentPage(prev => Math.min(prev + 1, studentTotalPages))}
-                      disabled={studentPage === studentTotalPages}
-                      className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition bg-white text-gray-600"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

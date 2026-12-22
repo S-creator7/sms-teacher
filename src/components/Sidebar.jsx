@@ -24,7 +24,8 @@ import {
   LuWallet,
   LuTrendingUp,
   LuBox,
-  LuVideo
+  LuVideo,
+  LuClock
 } from "react-icons/lu";
 import { FaTimes } from "react-icons/fa";
 
@@ -64,6 +65,7 @@ const navGroups = [
       },
       { label: "Results", to: "/results", icon: LuAward },
       { label: "Reports", to: "/reports", icon: LuTrendingUp },
+      { label: "Student Leaves", to: "/student-leaves", icon: LuClock },
     ],
   },
   {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LuDownload, LuExternalLink, LuRefreshCw } from "react-icons/lu";
 import { reportPreview, reportGenerate, reportList } from "../Utility/reportApi";
 import { getTeacherClassrooms, getClassroomStudents } from "../Utility/assignmentApi";
 import { getTeacherExams } from "../Utility/examApi";
@@ -35,6 +36,8 @@ function formatDateTimeParts(dt) {
 export default function Reports() {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [generatingAction, setGeneratingAction] = useState("");
+  const [downloadingId, setDownloadingId] = useState(null);
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -222,6 +225,7 @@ export default function Reports() {
     if (!validateForm()) return;
     try {
       setSubmitting(true);
+      setGeneratingAction("preview");
       const body = {
         classroom_id: Number(classroomId),
         scheduler_ids: selectedSchedulerIds,
@@ -238,6 +242,7 @@ export default function Reports() {
       setError(e?.response?.data?.message || e.message || "Preview failed");
     } finally {
       setSubmitting(false);
+      setGeneratingAction("");
     }
   }
 
@@ -247,6 +252,7 @@ export default function Reports() {
     if (!validateForm()) return;
     try {
       setSubmitting(true);
+      setGeneratingAction("generate");
       const body = {
         classroom_id: Number(classroomId),
         scheduler_ids: selectedSchedulerIds,
@@ -257,14 +263,58 @@ export default function Reports() {
         publish: Boolean(publish),
         promote: Boolean(promote),
       };
-      await reportGenerate(body);
-      setSuccess("Reports generated successfully.");
+      const genRes = await reportGenerate(body);
+      if (genRes?.status === false) {
+        setError(genRes?.message || "Generate failed");
+        return;
+      }
+      const genList = Array.isArray(genRes?.resources?.data) ? genRes.resources.data : [];
+      const countText = genList.length > 0 ? `${genList.length} report(s)` : "Reports";
+      const targetText =
+        selectedStudentIds.length > 0
+          ? `for ${selectedStudentIds.length} selected student(s)`
+          : "for all students in the classroom (no specific students selected)";
+      setSuccess(`${countText} generated successfully ${targetText}.`);
       await loadList(1, listClassroomId, listSearch);
       setPage(1);
     } catch (e) {
       setError(e?.response?.data?.message || e.message || "Generate failed");
     } finally {
       setSubmitting(false);
+      setGeneratingAction("");
+    }
+  }
+
+  async function handleDownloadPdf(report) {
+    const url = resolvePdfUrl(report?.pdf_path);
+    if (!url) return;
+    setDownloadingId(report.report_id);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Failed to fetch PDF");
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      const safeName = (report.student_name || `report_${report.report_id}`)
+        .replace(/[^a-z0-9_-]+/gi, "_")
+        .replace(/^_+|_+$/g, "");
+      a.download = `${safeName}_report_${report.report_id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(blobUrl);
+    } catch {
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noreferrer";
+      a.download = `report_${report.report_id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -445,6 +495,12 @@ export default function Reports() {
               {error}
             </div>
           )}
+          {generatingAction === "generate" && (
+            <div className="mb-4 p-3 rounded-lg bg-orange-50 border border-orange-200 text-sm text-orange-800 flex items-center gap-2.5">
+              <LuRefreshCw className="w-4 h-4 animate-spin text-[#f86730] shrink-0" />
+              <span>Generating report PDF(s), please wait...</span>
+            </div>
+          )}
           {success && (
             <div className="mb-4 p-3 rounded-lg bg-green-50 border border-green-200 text-sm text-green-800">
               {success}
@@ -612,7 +668,7 @@ export default function Reports() {
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="text-xs font-semibold text-gray-700">
-                          Students (optional — {selectedStudentIds.length === 0 ? "All students" : `${selectedStudentIds.length} selected`})
+                          Students (optional — {selectedStudentIds.length === 0 ? "All students in class" : `${selectedStudentIds.length} selected`})
                         </label>
                         {students.length > 0 && (
                           <div className="flex gap-2.5 text-xs">
@@ -637,7 +693,7 @@ export default function Reports() {
                       </div>
                       {!classroomId ? (
                         <div className="border border-dashed border-gray-300 rounded-lg p-3 text-xs text-gray-500 bg-gray-50">
-                          Select a classroom first to pick specific students (optional).
+                          Select a classroom first to pick specific students (leave unchecked for all students).
                         </div>
                       ) : optionsLoading ? (
                         <div className="border border-gray-200 rounded-lg p-3 text-xs text-gray-500 bg-gray-50">
@@ -649,7 +705,7 @@ export default function Reports() {
                         </div>
                       ) : (
                         <div className="border border-gray-200 rounded-lg overflow-hidden">
-                          <div className="p-2 border-b border-gray-200 bg-gray-50">
+                          <div className="p-2 border-b border-gray-200 bg-gray-50 space-y-1.5">
                             <input
                               type="text"
                               className="border border-gray-300 rounded-md px-2.5 py-1.5 text-xs w-full bg-white focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] outline-none"
@@ -657,6 +713,11 @@ export default function Reports() {
                               value={studentSearch}
                               onChange={(e) => setStudentSearch(e.target.value)}
                             />
+                            {selectedStudentIds.length === 0 && (
+                              <p className="text-[11px] text-gray-500">
+                                Leave unchecked to generate for all {students.length} students in this class.
+                              </p>
+                            )}
                           </div>
                           <div className="max-h-40 overflow-y-auto divide-y divide-gray-100">
                             {filteredStudents.length === 0 ? (
@@ -721,17 +782,19 @@ export default function Reports() {
                         type="button"
                         onClick={doPreview}
                         disabled={submitting || optionsLoading}
-                        className="px-4 py-2 rounded-lg border border-[#0F172A] text-[#0F172A] hover:bg-[#0F172A] hover:text-white text-sm font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#0F172A] text-[#0F172A] hover:bg-[#0F172A] hover:text-white text-sm font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        Preview ({previewCount})
+                        {generatingAction === "preview" && <LuRefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                        {generatingAction === "preview" ? "Previewing..." : `Preview (${previewCount})`}
                       </button>
                       <button
                         type="button"
                         onClick={doGenerate}
                         disabled={submitting || optionsLoading}
-                        className="px-4 py-2 rounded-lg bg-[#f86730] hover:bg-[#e55a29] text-white border border-[#f86730] text-sm font-medium shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#f86730] hover:bg-[#e55a29] text-white border border-[#f86730] text-sm font-medium shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {submitting ? "Processing..." : "Generate Report"}
+                        {generatingAction === "generate" && <LuRefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                        {generatingAction === "generate" ? "Generating..." : "Generate Report"}
                       </button>
                     </div>
                   </div>
@@ -1011,14 +1074,37 @@ export default function Reports() {
                               </td>
                               <td className="px-3 py-2.5">
                                 {r.pdf_path ? (
-                                  <a
-                                    href={resolvePdfUrl(r.pdf_path)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center px-3 py-1 rounded-lg border border-[#f86730] text-[#f86730] hover:bg-[#f86730] hover:text-white text-xs font-medium transition-all"
-                                  >
-                                    Open
-                                  </a>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDownloadPdf(r)}
+                                      disabled={downloadingId === r.report_id}
+                                      title="Download PDF"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f86730] hover:bg-[#e55a29] text-white text-xs font-medium transition-all disabled:opacity-60"
+                                    >
+                                      {downloadingId === r.report_id ? (
+                                        <>
+                                          <LuRefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                          <span>Downloading...</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <LuDownload className="w-3.5 h-3.5" />
+                                          <span>Download</span>
+                                        </>
+                                      )}
+                                    </button>
+                                    <a
+                                      href={resolvePdfUrl(r.pdf_path)}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      title="Open in new tab"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#0F172A] text-[#0F172A] hover:bg-[#0F172A] hover:text-white text-xs font-medium transition-all"
+                                    >
+                                      <LuExternalLink className="w-3.5 h-3.5" />
+                                      <span>Open</span>
+                                    </a>
+                                  </div>
                                 ) : (
                                   <span className="text-gray-400">-</span>
                                 )}
