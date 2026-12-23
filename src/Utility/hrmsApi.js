@@ -614,3 +614,56 @@ export async function downloadRelievingLetter(customUrl) {
 export async function downloadExperienceLetter(customUrl) {
   return downloadExitCertificate(customUrl || "experience", "Experience_Letter.pdf");
 }
+
+// ===================== 3.17 CLASS TEACHER HOUSE ALLOCATION =====================
+
+export async function getTeacherHouses(params = {}) {
+  const res = await axios.get(`${API_ENDPOINT}/v1/teacher/hrms/houses`, {
+    headers: getAuthHeaders(),
+    params,
+  });
+  return res.data;
+}
+
+export async function getMyHouseClassRoster(params = {}) {
+  const res = await axios.get(`${API_ENDPOINT}/v1/teacher/hrms/houses/my-class`, {
+    headers: getAuthHeaders(),
+    params,
+  });
+  return res.data;
+}
+
+export async function allocateStudentToHouse(data) {
+  const res = await axios.post(
+    `${API_ENDPOINT}/v1/teacher/hrms/houses/allocate`,
+    data,
+    { headers: { ...getAuthHeaders(), "Content-Type": "application/json" } }
+  );
+  return res.data;
+}
+
+export async function allocateStudentsBulkToHouses(data) {
+  const res = await axios.post(
+    `${API_ENDPOINT}/v1/teacher/hrms/houses/allocate-bulk`,
+    data,
+    { headers: { ...getAuthHeaders(), "Content-Type": "application/json" } }
+  );
+  return res.data;
+}
+
+export async function updateStudentHouseMembership(membershipId, data) {
+  const res = await axios.put(
+    `${API_ENDPOINT}/v1/teacher/hrms/houses/memberships/${membershipId}`,
+    data,
+    { headers: { ...getAuthHeaders(), "Content-Type": "application/json" } }
+  );
+  return res.data;
+}
+
+export async function removeStudentHouseMembership(membershipId) {
+  const res = await axios.delete(
+    `${API_ENDPOINT}/v1/teacher/hrms/houses/memberships/${membershipId}`,
+    { headers: getAuthHeaders() }
+  );
+  return res.data;
+}

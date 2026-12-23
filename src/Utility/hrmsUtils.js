@@ -82,3 +82,15 @@ export function formatCurrency(amount) {
     maximumFractionDigits: 0
   }).format(Number(amount));
 }
+
+// Check if /v1/teacher/classrooms response contains at least one class-teacher section
+export function hasClassTeacherAssignment(classroomsResponse) {
+  const raw = Array.isArray(classroomsResponse?.resources?.data)
+    ? classroomsResponse.resources.data
+    : [];
+  return raw.some((cls) =>
+    (Array.isArray(cls?.sections) ? cls.sections : []).some(
+      (sec) => Number(sec?.is_classteacher) === 1 || sec?.is_classteacher === true
+    )
+  );
+}

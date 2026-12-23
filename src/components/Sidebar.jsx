@@ -1,5 +1,7 @@
 import React from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { getTeacherClassrooms } from "../Utility/dashboardApi";
+import { hasClassTeacherAssignment } from "../Utility/hrmsUtils";
 import {
   LuLayoutDashboard,
   LuCalendar,
@@ -24,7 +26,8 @@ import {
   LuWallet,
   LuTrendingUp,
   LuBox,
-  LuVideo
+  LuVideo,
+  LuFlag,
 } from "react-icons/lu";
 import { FaTimes } from "react-icons/fa";
 
@@ -227,6 +230,37 @@ function Section({ title, items, onNavigate, activePath }) {
 // ─── Sidebar ─────────────────────────────────────────────────────────────────
 export default function Sidebar({ isSidebarOpen, isMobile, toggleSidebar, closeSidebar }) {
   const location = useLocation();
+  const [isClassTeacher, setIsClassTeacher] = React.useState(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    getTeacherClassrooms()
+      .then((res) => {
+        if (!cancelled) setIsClassTeacher(hasClassTeacherAssignment(res));
+      })
+      .catch(() => {
+        if (!cancelled) setIsClassTeacher(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const visibleNavGroups = React.useMemo(() => {
+    if (!isClassTeacher) return navGroups;
+    return navGroups.map((group) => {
+      if (group.title !== "Academic") return group;
+      return {
+        ...group,
+        items: [
+          ...group.items,
+          { label: "House Allocation", to: "/houses", icon: LuFlag },
+        ],
+      };
+    });
+  }, [isClassTeacher]);
 
   const handleNavigate = () => {
     if (isMobile) {
@@ -277,7 +311,7 @@ export default function Sidebar({ isSidebarOpen, isMobile, toggleSidebar, closeS
 
         {/* Nav items */}
         <nav className="grow p-3 overflow-y-auto overflow-x-hidden side_scrollbar">
-          {navGroups.map((group) => (
+          {visibleNavGroups.map((group) => (
             <Section
               key={group.title}
               title={group.title}

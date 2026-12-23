@@ -46,6 +46,7 @@ import HrmsAppraisal from "./pages/HRMS/HrmsAppraisal";
 import HrmsAssets from "./pages/HRMS/HrmsAssets";
 import HrmsAttendance from "./pages/HRMS/HrmsAttendance";
 import HrmsLeaves from "./pages/HRMS/HrmsLeaves";
+import HrmsHouses from "./pages/HRMS/HrmsHouses";
 
 function AppContent() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -450,6 +451,18 @@ useEffect(() => {
                     <HrmsAssets />
                   </ProtectedRoute>
                 }
+              />
+              <Route
+                path="/houses"
+                element={
+                  <ProtectedRoute>
+                    <HrmsHouses />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/hrms/houses"
+                element={<Navigate to="/houses" replace />}
               />
 
             </Routes>
