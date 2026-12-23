@@ -28,6 +28,8 @@ import {
   LuClock
 } from "react-icons/lu";
 import { FaTimes } from "react-icons/fa";
+import { UserContext } from "./Provider";
+import { getTeacherClassrooms } from "../Utility/assignmentApi";
 
 const navGroups = [
   {
@@ -229,6 +231,66 @@ function Section({ title, items, onNavigate, activePath }) {
 // ─── Sidebar ─────────────────────────────────────────────────────────────────
 export default function Sidebar({ isSidebarOpen, isMobile, toggleSidebar, closeSidebar }) {
   const location = useLocation();
+  const { authToken } = React.useContext(UserContext) || {};
+  const [isClassTeacher, setIsClassTeacher] = React.useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    const token = authToken || localStorage.getItem("token");
+    if (!token) {
+      setIsClassTeacher(false);
+      return;
+    }
+
+    (async () => {
+      try {
+        const res = await getTeacherClassrooms();
+        if (!active) return;
+        const raw = res?.resources?.data ?? res?.data;
+        const list = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.classrooms)
+          ? raw.classrooms
+          : [];
+        const hasClassTeacher = list.some((cls) => {
+          if (Number(cls?.is_classteacher) === 1 || cls?.is_classteacher === true) {
+            return true;
+          }
+          const sections = Array.isArray(cls?.sections)
+            ? cls.sections
+            : Array.isArray(cls?.sectionList)
+            ? cls.sectionList
+            : [];
+          return sections.some(
+            (sec) => Number(sec?.is_classteacher) === 1 || sec?.is_classteacher === true
+          );
+        });
+        setIsClassTeacher(hasClassTeacher);
+      } catch {
+        if (active) setIsClassTeacher(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [authToken]);
+
+  const visibleNavGroups = React.useMemo(() => {
+    if (!isClassTeacher) return navGroups;
+    return navGroups.map((group) => {
+      if (group.title !== "Academic") return group;
+      const items = [...group.items];
+      const actIdx = items.findIndex((item) => item.to === "/activities");
+      const houseItem = { label: "House Allocation", to: "/house-allocation", icon: LuBox };
+      if (actIdx >= 0) {
+        items.splice(actIdx + 1, 0, houseItem);
+      } else {
+        items.push(houseItem);
+      }
+      return { ...group, items };
+    });
+  }, [isClassTeacher]);
 
   const handleNavigate = () => {
     if (isMobile) {
@@ -279,7 +341,7 @@ export default function Sidebar({ isSidebarOpen, isMobile, toggleSidebar, closeS
 
         {/* Nav items */}
         <nav className="grow p-3 overflow-y-auto overflow-x-hidden side_scrollbar">
-          {navGroups.map((group) => (
+          {visibleNavGroups.map((group) => (
             <Section
               key={group.title}
               title={group.title}

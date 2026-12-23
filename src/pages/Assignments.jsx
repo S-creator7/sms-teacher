@@ -153,6 +153,10 @@ export default function Assignments() {
   async function handleCreateAssignment(e) {
     e?.preventDefault?.();
     if (!hasBasicForm) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.due_date)) {
+      toast.error("Please enter a valid due date with a 4-digit year.");
+      return;
+    }
     if (isStudentSelectionRequired) {
       if (form.assignment_level === "individual" && form.student_ids.length !== 1) {
         toast.error("Select exactly one student for Individual level");
@@ -380,9 +384,20 @@ export default function Assignments() {
                 </label>
                 <input
                   type="date"
+                  max="9999-12-31"
                   className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] transition"
                   value={form.due_date}
-                  onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
+                  onChange={(e) => {
+                    let val = e.target.value;
+                    if (val) {
+                      const parts = val.split("-");
+                      if (parts[0] && parts[0].length > 4) {
+                        parts[0] = parts[0].slice(0, 4);
+                        val = parts.join("-");
+                      }
+                    }
+                    setForm((f) => ({ ...f, due_date: val }));
+                  }}
                 />
               </div>
 
@@ -521,6 +536,7 @@ export default function Assignments() {
                 <div className="flex items-center gap-1.5">
                   <input
                     type="date"
+                    max="9999-12-31"
                     value={filterDate}
                     onChange={(e) => setFilterDate(e.target.value)}
                     aria-label="Filter by due date"

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { getWeekTimetable, getTimetableByDay } from "../Utility/dashboardApi";
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 function toHHmm(input) {
   if (!input) return "";
@@ -22,7 +22,7 @@ function toHHmm(input) {
 
 function getTodayLabel() {
   const idx = new Date().getDay();
-  return DAYS[(idx + 6) % 7];
+  return idx === 0 ? DAYS[0] : DAYS[idx - 1];
 }
 
 export default function Timetable() {
@@ -153,7 +153,7 @@ export default function Timetable() {
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-4 min-w-[800px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 min-w-[800px]">
                 {DAYS.map((d) => (
                   <div key={d} className="border border-gray-200 rounded-lg bg-white">
                     <div className="px-4 py-2 border-b border-gray-200 text-sm font-semibold text-gray-800">

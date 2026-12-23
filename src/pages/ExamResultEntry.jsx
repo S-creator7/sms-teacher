@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link, useLocation } from "react-router-dom";
-import { getSchedulerResults, submitBatchResults, getTeacherExams } from "../Utility/examApi";
+import { getSchedulerResults, submitBatchResults, updateBatchResults, getTeacherExams } from "../Utility/examApi";
 import toast from "react-hot-toast";
 import { getStudentList } from "../Utility/dashboardApi";
 import { ArrowLeft } from "lucide-react";
@@ -96,25 +96,29 @@ export default function ExamResultEntry() {
           const sdata = Array.isArray(sres?.resources?.data) ? sres.resources.data : [];
           students = sdata.map((s) => ({
             student_id: s.student_id,
-            roll_no: s.roll_number,
-            student_name: `${s.first_name || ""} ${s.last_name || ""}`.trim(),
+            roll_no: s.roll_number || s.roll_no,
+            student_name: [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(" ").trim(),
           }));
         } catch (_) {
           students = resultList
             .filter((s) => s.student_id != null)
-            .map((s) => ({ student_id: s.student_id, roll_no: s.roll_number, student_name: s.student_name }));
+            .map((s) => ({ student_id: s.student_id, roll_no: s.roll_number || s.roll_no, student_name: s.student_name }));
         }
       }
 
       const merged = students.map((stu) => {
         const ex = existingByStudent.get(String(stu.student_id));
+        const initMarks = ex?.obtained_marks ?? "";
+        const initRemarks = ex?.remarks ?? "";
         return {
           result_id: ex?.result_id,
           student_id: stu.student_id,
           roll_no: stu.roll_no,
           student_name: stu.student_name,
-          marks_obtained: ex?.obtained_marks ?? "",
-          remarks: ex?.remarks ?? "",
+          marks_obtained: initMarks,
+          remarks: initRemarks,
+          initial_marks: initMarks,
+          initial_remarks: initRemarks,
         };
       });
       setRows(merged);
@@ -135,17 +139,26 @@ export default function ExamResultEntry() {
   async function handleSubmit(e) {
     e.preventDefault();
     try {
-      const hasExisting = rows.some((r) => r.result_id != null);
-
-      if (hasExisting) {
-        toast.error("Mark update is not available. Only new results can be submitted.");
-      }
-
       const max = Number(meta.total_marks) || undefined;
+
+      const isRowDirty = (r) =>
+        String(r.marks_obtained ?? "") !== String(r.initial_marks ?? "") ||
+        String(r.remarks ?? "") !== String(r.initial_remarks ?? "");
+
+      const dirtyExisting = rows.filter((r) => r.result_id != null && isRowDirty(r));
+      const newRows = rows.filter((r) => r.result_id == null);
+
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
-        if (r.result_id != null) continue;
-        if (r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined) continue;
+        const isExisting = r.result_id != null;
+        if (isExisting && !isRowDirty(r)) continue;
+        if (!isExisting && (r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined)) {
+          continue;
+        }
+        if (isExisting && (r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined)) {
+          toast.error(`Row ${i + 1}: Marks are required`);
+          return;
+        }
         const val = Number(r.marks_obtained);
         if (Number.isNaN(val)) {
           toast.error(`Row ${i + 1}: Marks must be a number`);
@@ -160,40 +173,47 @@ export default function ExamResultEntry() {
           return;
         }
       }
-      const emptyMarks = rows.filter(
-  r =>
-    r.result_id == null &&
-    (r.marks_obtained === "" ||
-      r.marks_obtained === null ||
-      r.marks_obtained === undefined)
-);
 
-if (emptyMarks.length > 0) {
-  toast.error("Marks are required for all students.");
-  return;
-}
+      const emptyNewMarks = newRows.filter(
+        (r) => r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined
+      );
+
+      if (newRows.length > 0 && dirtyExisting.length === 0 && emptyNewMarks.length > 0) {
+        toast.error("Marks are required for all students.");
+        return;
+      }
+
+      const newResults = newRows
+        .filter((r) => r.marks_obtained !== "" && r.marks_obtained !== null && r.marks_obtained !== undefined)
+        .map((r) => ({
+          student_id: r.student_id,
+          marks_obtained: Number(r.marks_obtained),
+          remarks: r.remarks || "",
+        }));
+
+      const updateResults = dirtyExisting.map((r) => ({
+        student_id: r.student_id,
+        marks_obtained: Number(r.marks_obtained),
+        remarks: r.remarks || "",
+      }));
+
+      if (newResults.length === 0 && updateResults.length === 0) {
+        toast.error("No changes detected. Please enter or modify marks before saving.");
+        return;
+      }
 
       setSubmitting(true);
-     const results = rows
-  .filter((r) => r.result_id == null)
-  .filter(
-    (r) =>
-      r.marks_obtained !== "" &&
-      r.marks_obtained !== null &&
-      r.marks_obtained !== undefined
-  )
-  .map((r) => ({
-    student_id: r.student_id,
-    marks_obtained: Number(r.marks_obtained),
-    remarks: r.remarks || "",
-  }));
-
-      if (results.length === 0) {
-  toast.error("No changes detected. Please enter marks before saving.");
-  return;
-}
-      await submitBatchResults(schedulerId, results);
-      toast.success("Results saved successfully");
+      if (newResults.length > 0) {
+        await submitBatchResults(schedulerId, newResults);
+      }
+      if (updateResults.length > 0) {
+        await updateBatchResults(schedulerId, updateResults);
+      }
+      toast.success(
+        updateResults.length > 0 && newResults.length === 0
+          ? "Marks updated successfully"
+          : "Results saved successfully"
+      );
       navigate(`/results/${schedulerId}`);
     } catch (e) {
       toast.error(e?.response?.data?.message || e.message || "Failed to save results");
@@ -272,8 +292,12 @@ if (emptyMarks.length > 0) {
                   ) : (
                     currentRows.map((r, idx) => {
                       const globalIdx = startIndex + idx;
+                      const isDirty =
+                        r.result_id != null &&
+                        (String(r.marks_obtained ?? "") !== String(r.initial_marks ?? "") ||
+                          String(r.remarks ?? "") !== String(r.initial_remarks ?? ""));
                       return (
-                        <tr key={r.student_id || idx} className="hover:bg-gray-50/80 transition">
+                        <tr key={r.student_id || idx} className={`hover:bg-gray-50/80 transition ${isDirty ? "bg-orange-50/40" : ""}`}>
                           <td className="px-2 py-1.5 border-b text-gray-500">{globalIdx + 1}</td>
                           <td className="px-2 py-1.5 border-b font-medium text-gray-800">{r.roll_no}</td>
                           <td className="px-2 py-1.5 border-b text-gray-700">{r.student_name || '-'}</td>
@@ -285,7 +309,6 @@ if (emptyMarks.length > 0) {
                               max={meta.total_marks || undefined}
                               value={r.marks_obtained}
                               onChange={(e) => updateRow(globalIdx, "marks_obtained", e.target.value)}
-                              disabled={r.result_id != null}
                               className="w-24 border border-gray-300 rounded-md px-1.5 py-0.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#f86730] focus:border-transparent transition"
                             />
                           </td>
@@ -293,7 +316,6 @@ if (emptyMarks.length > 0) {
                             <input
                               value={r.remarks}
                               onChange={(e) => updateRow(globalIdx, "remarks", e.target.value)}
-                              disabled={r.result_id != null}
                               className="w-full border border-gray-300 rounded-md px-1.5 py-0.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#f86730] focus:border-transparent transition"
                               placeholder="Remarks"
                             />
@@ -357,7 +379,11 @@ if (emptyMarks.length > 0) {
                 className="px-2.5 py-1.5 rounded-md bg-[#f86730] hover:bg-[#e55a29] text-white border border-[#f86730] text-xs transition-colors duration-200 disabled:opacity-60 w-full sm:w-auto" 
                 disabled={loading || submitting}
               >
-                {submitting ? "Saving..." : "Save Results"}
+                {submitting
+                  ? "Saving..."
+                  : rows.length > 0 && rows.every((r) => r.result_id != null)
+                    ? "Update Results"
+                    : "Save Results"}
               </button>
             </div>
           </form>
