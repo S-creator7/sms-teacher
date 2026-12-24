@@ -31,7 +31,6 @@ import {
 } from "react-icons/lu";
 import { FaTimes } from "react-icons/fa";
 import { UserContext } from "./Provider";
-import { getTeacherClassrooms } from "../Utility/assignmentApi";
 
 const navGroups = [
   {
@@ -254,7 +253,9 @@ export default function Sidebar({ isSidebarOpen, isMobile, toggleSidebar, closeS
           : Array.isArray(raw?.classrooms)
           ? raw.classrooms
           : [];
-        const hasClassTeacher = list.some((cls) => {
+        const hasClassTeacher =
+          hasClassTeacherAssignment(res) ||
+          list.some((cls) => {
           if (Number(cls?.is_classteacher) === 1 || cls?.is_classteacher === true) {
             return true;
           }

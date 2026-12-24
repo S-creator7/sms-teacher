@@ -76,18 +76,6 @@ export async function submitSingleResult(scheduler_id, body) {
   return res.data;
 }
 
-export async function updateStudentResult(scheduler_id, student_id, body) {
-  const payload = {
-    marks_obtained: Number(body.marks_obtained),
-    remarks: body.remarks ?? "",
-  };
-  const res = await axios.put(
-    `${API_ENDPOINT}/v1/teacher/exam/${scheduler_id}/results/${student_id}`,
-    payload,
-    { headers: getAuthHeaders() }
-  );
-  return res.data;
-}
 export async function submitBatchResults(scheduler_id, results = []) {
   const out = [];
 
@@ -106,9 +94,13 @@ export async function submitBatchResults(scheduler_id, results = []) {
 }
 
 export async function updateStudentResult(scheduler_id, student_id, body) {
+  const payload = {
+    marks_obtained: Number(body.marks_obtained),
+    remarks: body.remarks ?? "",
+  };
   const res = await axios.put(
     `${API_ENDPOINT}/v1/teacher/exam/${scheduler_id}/results/${student_id}`,
-    body,
+    payload,
     {
       headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
     }
