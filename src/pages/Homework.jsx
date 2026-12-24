@@ -7,6 +7,14 @@ import {
 } from "../Utility/homeworkApi";
 import { Plus, List, RefreshCw } from "lucide-react";
 
+function getTodayLocalISO() {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export default function Homework() {
   const [activeTab, setActiveTab] = useState("add");
 
@@ -178,6 +186,15 @@ export default function Homework() {
   async function handleCreate(e) {
     e?.preventDefault?.();
     if (!hasBasicForm) return;
+    const today = getTodayLocalISO();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.due_date)) {
+      toast.error("Please enter a valid due date with a 4-digit year.");
+      return;
+    }
+    if (form.due_date < today) {
+      toast.error("Past dates are not allowed. Please select today or a future date.");
+      return;
+    }
     try {
       setSubmitting(true);
       const body = {
@@ -317,9 +334,21 @@ export default function Homework() {
                 </label>
                 <input
                   type="date"
+                  min={getTodayLocalISO()}
+                  max="9999-12-31"
                   className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] transition"
                   value={form.due_date}
-                  onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
+                  onChange={(e) => {
+                    let val = e.target.value;
+                    if (val) {
+                      const parts = val.split("-");
+                      if (parts[0] && parts[0].length > 4) {
+                        parts[0] = parts[0].slice(0, 4);
+                        val = parts.join("-");
+                      }
+                    }
+                    setForm((f) => ({ ...f, due_date: val }));
+                  }}
                 />
               </div>
 

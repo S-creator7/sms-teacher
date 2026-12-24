@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link, useLocation } from "react-router-dom";
-import { getSchedulerResults, submitBatchResults, updateStudentResult, getTeacherExams } from "../Utility/examApi";
+import { getSchedulerResults, submitBatchResults, updateBatchResults, getTeacherExams } from "../Utility/examApi";
 import toast from "react-hot-toast";
 import { getStudentList } from "../Utility/dashboardApi";
 import { ArrowLeft } from "lucide-react";
@@ -112,29 +112,29 @@ export default function ExamResultEntry() {
           const sdata = Array.isArray(sres?.resources?.data) ? sres.resources.data : [];
           students = sdata.map((s) => ({
             student_id: s.student_id,
-            roll_no: s.roll_number,
-            student_name: `${s.first_name || ""} ${s.last_name || ""}`.trim(),
+            roll_no: s.roll_number || s.roll_no,
+            student_name: [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(" ").trim(),
           }));
         } catch (_) {
           students = resultList
             .filter((s) => s.student_id != null)
-            .map((s) => ({ student_id: s.student_id, roll_no: s.roll_number, student_name: s.student_name }));
+            .map((s) => ({ student_id: s.student_id, roll_no: s.roll_number || s.roll_no, student_name: s.student_name }));
         }
       }
 
       const merged = students.map((stu) => {
         const ex = existingByStudent.get(String(stu.student_id));
-        const existingMarks = ex?.obtained_marks ?? "";
-        const existingRemarks = ex?.remarks ?? "";
+        const initMarks = ex?.obtained_marks ?? "";
+        const initRemarks = ex?.remarks ?? "";
         return {
           result_id: ex?.result_id,
           student_id: stu.student_id,
           roll_no: stu.roll_no,
           student_name: stu.student_name,
-          marks_obtained: existingMarks,
-          remarks: existingRemarks,
-          original_marks: existingMarks,
-          original_remarks: existingRemarks,
+          marks_obtained: initMarks,
+          remarks: initRemarks,
+          initial_marks: initMarks,
+          initial_remarks: initRemarks,
         };
       });
       setRows(merged);
@@ -155,40 +155,27 @@ export default function ExamResultEntry() {
   async function handleSubmit(e) {
     e.preventDefault();
     try {
-      const hasMax = meta.total_marks !== undefined && meta.total_marks !== null && meta.total_marks !== "";
-      const max = hasMax ? Number(meta.total_marks) : undefined;
-      const newResults = [];
-      const updatedResults = [];
-      let pendingUnfilledCount = 0;
+      const max = Number(meta.total_marks) || undefined;
+
+      const isRowDirty = (r) =>
+        String(r.marks_obtained ?? "") !== String(r.initial_marks ?? "") ||
+        String(r.remarks ?? "") !== String(r.initial_remarks ?? "");
+
+      const dirtyExisting = rows.filter((r) => r.result_id != null && isRowDirty(r));
+      const newRows = rows.filter((r) => r.result_id == null);
 
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
         const isExisting = r.result_id != null;
-        const rawMarks = r.marks_obtained;
-        const isBlank =
-          rawMarks === "" ||
-          rawMarks === null ||
-          rawMarks === undefined ||
-          String(rawMarks).trim() === "";
-
-        if (!isExisting && isBlank) {
-          pendingUnfilledCount += 1;
+        if (isExisting && !isRowDirty(r)) continue;
+        if (!isExisting && (r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined)) {
           continue;
         }
-
-        if (isExisting) {
-          const marksChanged =
-            isBlank || Number(rawMarks) !== Number(r.original_marks);
-          const remarksChanged =
-            (r.remarks ?? "") !== (r.original_remarks ?? "");
-          if (!marksChanged && !remarksChanged) continue;
-          if (isBlank) {
-            toast.error(`Row ${i + 1} (${r.student_name || r.roll_no}): Marks cannot be empty for an existing result`);
-            return;
-          }
+        if (isExisting && (r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined)) {
+          toast.error(`Row ${i + 1}: Marks are required`);
+          return;
         }
-
-        const val = Number(rawMarks);
+        const val = Number(r.marks_obtained);
         if (Number.isNaN(val)) {
           toast.error(`Row ${i + 1} (${r.student_name || r.roll_no}): Marks must be a valid number`);
           return;
@@ -233,31 +220,47 @@ export default function ExamResultEntry() {
         return;
       }
 
+      const emptyNewMarks = newRows.filter(
+        (r) => r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined
+      );
+
+      if (newRows.length > 0 && dirtyExisting.length === 0 && emptyNewMarks.length > 0) {
+        toast.error("Marks are required for all students.");
+        return;
+      }
+
+      const newResults = newRows
+        .filter((r) => r.marks_obtained !== "" && r.marks_obtained !== null && r.marks_obtained !== undefined)
+        .map((r) => ({
+          student_id: r.student_id,
+          marks_obtained: Number(r.marks_obtained),
+          remarks: r.remarks || "",
+        }));
+
+      const updateResults = dirtyExisting.map((r) => ({
+        student_id: r.student_id,
+        marks_obtained: Number(r.marks_obtained),
+        remarks: r.remarks || "",
+      }));
+
+      if (newResults.length === 0 && updateResults.length === 0) {
+        toast.error("No changes detected. Please enter or modify marks before saving.");
+        return;
+      }
+
       setSubmitting(true);
       if (newResults.length > 0) {
         await submitBatchResults(schedulerId, newResults);
       }
-      for (const item of updatedResults) {
-        await updateStudentResult(schedulerId, item.student_id, {
-          marks_obtained: item.marks_obtained,
-          remarks: item.remarks,
-        });
+      if (updateResults.length > 0) {
+        await updateBatchResults(schedulerId, updateResults);
       }
-
-      const parts = [];
-      if (newResults.length > 0) parts.push(`saved ${newResults.length} new`);
-      if (updatedResults.length > 0) parts.push(`updated ${updatedResults.length}`);
       toast.success(
-        pendingUnfilledCount > 0
-          ? `Successfully ${parts.join(" and ")} mark(s). ${pendingUnfilledCount} remaining.`
-          : `Successfully ${parts.join(" and ")} mark(s).`
+        updateResults.length > 0 && newResults.length === 0
+          ? "Marks updated successfully"
+          : "Results saved successfully"
       );
-
-      if (pendingUnfilledCount > 0) {
-        await load({ resetPage: false });
-      } else {
-        navigate(`/results/${schedulerId}`);
-      }
+      navigate(`/results/${schedulerId}`);
     } catch (e) {
       toast.error(e?.response?.data?.message || e.message || "Failed to save results");
       await load({ resetPage: false });
@@ -360,20 +363,12 @@ export default function ExamResultEntry() {
                   ) : (
                     currentRows.map((r, idx) => {
                       const globalIdx = startIndex + idx;
-                      const isSaved = r.result_id != null;
-                      const rawMarks = r.marks_obtained;
-                      const isBlank =
-                        rawMarks === "" ||
-                        rawMarks === null ||
-                        rawMarks === undefined ||
-                        String(rawMarks).trim() === "";
-                      const isModified =
-                        isSaved &&
-                        (isBlank ||
-                          Number(rawMarks) !== Number(r.original_marks) ||
-                          (r.remarks ?? "") !== (r.original_remarks ?? ""));
+                      const isDirty =
+                        r.result_id != null &&
+                        (String(r.marks_obtained ?? "") !== String(r.initial_marks ?? "") ||
+                          String(r.remarks ?? "") !== String(r.initial_remarks ?? ""));
                       return (
-                        <tr key={r.student_id || idx} className="hover:bg-gray-50/80 transition">
+                        <tr key={r.student_id || idx} className={`hover:bg-gray-50/80 transition ${isDirty ? "bg-orange-50/40" : ""}`}>
                           <td className="px-2 py-1.5 border-b text-gray-500">{globalIdx + 1}</td>
                           <td className="px-2 py-1.5 border-b font-medium text-gray-800">{r.roll_no}</td>
                           <td className="px-2 py-1.5 border-b text-gray-700">
@@ -468,7 +463,11 @@ export default function ExamResultEntry() {
                 className="px-2.5 py-1.5 rounded-md bg-[#f86730] hover:bg-[#e55a29] text-white border border-[#f86730] text-xs transition-colors duration-200 disabled:opacity-60 w-full sm:w-auto" 
                 disabled={loading || submitting}
               >
-                {submitting ? "Saving..." : readyCount > 0 ? `Save Marks (${readyCount})` : "Save Results"}
+                {submitting
+                  ? "Saving..."
+                  : rows.length > 0 && rows.every((r) => r.result_id != null)
+                    ? "Update Results"
+                    : "Save Results"}
               </button>
             </div>
           </form>
