@@ -37,6 +37,7 @@ export default function Reports() {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [generatingAction, setGeneratingAction] = useState("");
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [downloadingId, setDownloadingId] = useState(null);
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -824,11 +825,15 @@ export default function Reports() {
                       <button
                         type="button"
                         onClick={doGenerate}
-                        disabled={submitting || optionsLoading}
+                        disabled={submitting || optionsLoading || cooldownSeconds > 0}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#f86730] hover:bg-[#e55a29] text-white border border-[#f86730] text-sm font-medium shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {generatingAction === "generate" && <LuRefreshCw className="w-3.5 h-3.5 animate-spin" />}
-                        {generatingAction === "generate" ? "Generating..." : "Generate Report"}
+                        {generatingAction === "generate"
+                          ? "Generating..."
+                          : cooldownSeconds > 0
+                            ? `Wait ${cooldownSeconds}s`
+                            : "Generate Report"}
                       </button>
                     </div>
                   </div>
