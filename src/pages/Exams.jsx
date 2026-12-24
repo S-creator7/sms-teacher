@@ -3,10 +3,96 @@ import { Link, useNavigate } from "react-router-dom";
 import { getTeacherExams, getExamResultsList } from "../Utility/examApi";
 import { getTeacherClassrooms } from "../Utility/dashboardApi";
 
+function parseExamDateParts(dt) {
+  if (!dt) return null;
+  const s = String(dt).trim();
+  const dmy = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (dmy) {
+    return { year: Number(dmy[3]), month: Number(dmy[2]) - 1, day: Number(dmy[1]) };
+  }
+  const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) {
+    return { year: Number(ymd[1]), month: Number(ymd[2]) - 1, day: Number(ymd[3]) };
+  }
+  const parsed = new Date(s);
+  if (isNaN(parsed)) return null;
+  return { year: parsed.getFullYear(), month: parsed.getMonth(), day: parsed.getDate() };
+}
+
+function parseTimeParts(timeStr, fallback = { h: 23, m: 59, s: 59 }) {
+  if (!timeStr) return fallback;
+  const m = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return fallback;
+  return { h: Number(m[1]), m: Number(m[2]), s: Number(m[3] || 0) };
+}
+
+function buildExamDateTime(dateStr, timeStr, fallbackTime) {
+  const dp = parseExamDateParts(dateStr);
+  if (!dp) return null;
+  const tp = parseTimeParts(timeStr, fallbackTime);
+  const d = new Date(dp.year, dp.month, dp.day, tp.h, tp.m, tp.s, 0);
+  return isNaN(d) ? null : d;
+}
+
+function getExamTimingStatus(exam, nowMs) {
+  const startDt = buildExamDateTime(exam?.exam_date, exam?.start_time, { h: 0, m: 0, s: 0 });
+  const endDt = buildExamDateTime(exam?.exam_date, exam?.end_time, { h: 23, m: 59, s: 59 });
+  if (!endDt) {
+    return { isPast: false, isOngoing: false, sortMs: startDt ? startDt.getTime() : 0 };
+  }
+  const endMs = endDt.getTime();
+  const startMs = startDt ? startDt.getTime() : endMs;
+  const isPast = nowMs >= endMs;
+  const isOngoing = !isPast && nowMs >= startMs;
+  return { isPast, isOngoing, sortMs: startMs };
+}
+
 function formatDate(dt) {
   if (!dt) return "-";
-  const d = new Date(dt);
-  return isNaN(d) ? String(dt) : d.toLocaleDateString();
+  const dp = parseExamDateParts(dt);
+  if (!dp) return String(dt);
+  const dd = String(dp.day).padStart(2, "0");
+  const mm = String(dp.month + 1).padStart(2, "0");
+  return `${dd}-${mm}-${dp.year}`;
+}
+
+function formatTime12h(timeStr) {
+  if (!timeStr) return "";
+  const m = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return String(timeStr);
+  const h24 = Number(m[1]);
+  const min = m[2];
+  const period = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${min} ${period}`;
+}
+
+function formatTimeRange(startTime, endTime) {
+  const start = formatTime12h(startTime);
+  const end = formatTime12h(endTime);
+  if (start && end) return `${start} – ${end}`;
+  return start || end || "";
+}
+
+function mapExamRow(r) {
+  return {
+    scheduler_id: r.scheduler_id,
+    exam_id: r.exam_id,
+    exam_name: r.exam_name || "Exam",
+    exam_type: r.exam_type || "-",
+    subject_id: r.subject_id,
+    subject_name: r.subject_name || "-",
+    classroom_id: r.classroom_id,
+    class_name: r.class_name || "-",
+    section_name: r.section_name || "-",
+    exam_date: r.exam_date,
+    start_time: r.start_time,
+    end_time: r.end_time,
+    total_marks: r.total_marks,
+    pass_marks: r.pass_marks,
+    room_number: r.room_number,
+    session_name: r.session_name,
+  };
 }
 
 export default function Exams() {
@@ -23,56 +109,90 @@ export default function Exams() {
   const [range, setRange] = useState("upcoming");
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
-  const [pagination, setPagination] = useState({ page: 1, total_pages: 1, total: 0, limit });
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [schedWithResults, setSchedWithResults] = useState(new Set());
 
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    return items.filter((e) => {
-      const matchesText = `${e.exam_name || ""} ${e.subject_name || ""} ${e.class_name || ""} ${e.section_name || ""}`.toLowerCase().includes(q);
-      if (!matchesText) return false;
-      if (selectedClassroom && String(e.classroom_id) !== String(selectedClassroom)) return false;
-      return true;
-    });
-  }, [items, search, selectedClassroom, range]);
+  const { paginatedItems, pagination } = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const classClassroomIds =
+      selectedClassId && !selectedClassroom && sectionOptions.length > 0
+        ? new Set(sectionOptions.map((s) => String(s.value)))
+        : null;
 
-  async function load(p = page) {
-    try {
-      setLoading(true);
-      setError("");
+    const matched = [];
+    for (const e of items) {
+      const timing = getExamTimingStatus(e, nowMs);
+      if (range === "upcoming" && timing.isPast) continue;
+      if (range === "past" && !timing.isPast) continue;
+
+      if (selectedClassroom && String(e.classroom_id) !== String(selectedClassroom)) continue;
+      if (classClassroomIds && !classClassroomIds.has(String(e.classroom_id))) continue;
+
+      if (q) {
+        const hay = `${e.exam_name || ""} ${e.subject_name || ""} ${e.class_name || ""} ${e.section_name || ""}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+
+      matched.push({ ...e, _timing: timing });
+    }
+
+    matched.sort((a, b) =>
+      range === "past"
+        ? b._timing.sortMs - a._timing.sortMs
+        : a._timing.sortMs - b._timing.sortMs
+    );
+
+    const total = matched.length;
+    const total_pages = Math.max(1, Math.ceil(total / limit));
+    const currentPage = Math.min(Math.max(1, page), total_pages);
+    const startIdx = (currentPage - 1) * limit;
+
+    return {
+      paginatedItems: matched.slice(startIdx, startIdx + limit),
+      pagination: { page: currentPage, total_pages, total, limit },
+    };
+  }, [items, search, selectedClassId, selectedClassroom, sectionOptions, range, nowMs, page, limit]);
+
+  async function fetchAllByFilter(filterValue, classroomId) {
+    const collected = [];
+    const batchLimit = 50;
+    let p = 1;
+    let totalPages = 1;
+    do {
       const params = {
         page: p,
-        limit,
-        ...(selectedClassroom ? { classroom_id: Number(selectedClassroom) } : {}),
-        // teacher API doesn't accept section_name; we filter client-side
-        filter: range,
+        limit: batchLimit,
+        filter: filterValue,
+        ...(classroomId ? { classroom_id: Number(classroomId) } : {}),
       };
       const res = await getTeacherExams(params);
-      // backend: { status, code, message, resources: { data: { exams: [], pagination: {} } } }
       const list = Array.isArray(res?.resources?.data?.exams)
         ? res.resources.data.exams
         : [];
-      const rows = list.map((r) => ({
-        scheduler_id: r.scheduler_id,
-        exam_id: r.exam_id,
-        exam_name: r.exam_name || "Exam",
-        exam_type: r.exam_type || "-",
-        subject_id: r.subject_id,
-        subject_name: r.subject_name || "-",
-        classroom_id: r.classroom_id,
-        class_name: r.class_name || "-",
-        section_name: r.section_name || "-",
-        exam_date: r.exam_date,
-        start_time: r.start_time,
-        end_time: r.end_time,
-        total_marks: r.total_marks,
-        pass_marks: r.pass_marks,
-        room_number: r.room_number,
-        session_name: r.session_name,
-      }));
-      setItems(rows);
+      collected.push(...list);
       const pg = res?.resources?.data?.pagination;
-      if (pg) setPagination(pg);
+      totalPages = Math.max(1, Number(pg?.total_pages || 1));
+      p += 1;
+    } while (p <= totalPages && p <= 20);
+    return collected;
+  }
+
+  async function load() {
+    try {
+      setLoading(true);
+      setError("");
+      setNowMs(Date.now());
+      const [upcomingList, pastList] = await Promise.all([
+        fetchAllByFilter("upcoming", selectedClassroom),
+        fetchAllByFilter("past", selectedClassroom),
+      ]);
+      const deduped = new Map();
+      for (const r of [...upcomingList, ...pastList]) {
+        if (r?.scheduler_id != null && !deduped.has(r.scheduler_id)) {
+          deduped.set(r.scheduler_id, mapExamRow(r));
+        }
+      }
+      setItems(Array.from(deduped.values()));
     } catch (e) {
       setError(e?.response?.data?.message || e.message || "Failed to load exams");
     } finally {
@@ -96,9 +216,21 @@ export default function Exams() {
     }
   }
 
-  useEffect(() => { load(1); setPage(1); }, [selectedClassroom, range, limit]);
-  useEffect(() => { load(page); }, []);
-  useEffect(() => { if (range === 'past') loadResultsPresence(); }, [range]);
+  useEffect(() => {
+    setPage(1);
+    load();
+    loadResultsPresence();
+  }, [selectedClassroom]);
+
+  useEffect(() => {
+    setPage(1);
+    setNowMs(Date.now());
+    if (range === "past") loadResultsPresence();
+  }, [range]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, selectedClassId]);
 
   // Load class/section options for filters (from teacher/classrooms)
   useEffect(() => {
@@ -176,7 +308,7 @@ export default function Exams() {
               onChange={(e) => setSearch(e.target.value)}
               className="border border-gray-300 rounded-lg px-3 py-2 text-sm w-64 focus:ring-1 focus:ring-[#f86730] focus:border-[#f86730] outline-none"
             />
-            <button onClick={() => { setPage(1); load(1); }} className="px-4 py-2 rounded-lg bg-[#f86730] hover:bg-[#e55a29] text-white text-sm font-medium transition-all duration-200 shadow-sm" disabled={loading}>
+            <button onClick={() => { setPage(1); load(); loadResultsPresence(); }} className="px-4 py-2 rounded-lg bg-[#f86730] hover:bg-[#e55a29] text-white text-sm font-medium transition-all duration-200 shadow-sm" disabled={loading}>
               Refresh
             </button>
           </div>
@@ -213,22 +345,28 @@ export default function Exams() {
                       <td className="px-3 py-3"><div className="h-4 bg-gray-100 rounded" /></td>
                     </tr>
                   ))
-                ) : filtered.length === 0 ? (
+                ) : paginatedItems.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-3 py-8 text-center text-gray-500 text-sm">No exams found</td>
                   </tr>
                 ) : (
-                  filtered.map((e) => (
+                  paginatedItems.map((e) => {
+                    const timeRange = formatTimeRange(e.start_time, e.end_time);
+                    const showMarkActions = range === "past" || e._timing?.isPast;
+                    return (
                     <tr key={e.scheduler_id} className="hover:bg-[#f86730]/5 odd:bg-white even:bg-gray-50 transition-colors">
                       <td className="px-3 py-2 font-semibold text-[#0F172A]">{e.exam_name}</td>
                       <td className="px-3 py-2">{e.subject_name}</td>
                       <td className="px-3 py-2">{e.class_name} • {e.section_name}</td>
-                      <td className="px-3 py-2">{formatDate(e.exam_date)}</td>
+                      <td className="px-3 py-2">
+                        <div>{formatDate(e.exam_date)}</div>
+                        {timeRange && <div className="text-xs text-gray-500">{timeRange}</div>}
+                      </td>
                       <td className="px-3 py-2 hidden sm:table-cell">{e.total_marks ?? '-'}</td>
                       <td className="px-3 py-2 hidden sm:table-cell">{e.pass_marks ?? '-'}</td>
                       <td className="px-3 py-2">
-                        <div className="flex gap-2">
-                          {range === 'past' && (
+                        <div className="flex gap-2 items-center">
+                          {showMarkActions ? (
                             <>
                               <Link to={`/results/${e.scheduler_id}`} className="px-3 py-2 rounded-lg border border-[#0F172A] text-[#0F172A] hover:bg-[#0F172A] hover:text-white text-xs font-medium transition-all">
                                 View Results
@@ -243,7 +381,19 @@ export default function Exams() {
                                     type="button"
                                     onClick={() => {
                                       navigate(`/exams/${e.scheduler_id}/entry`, {
-                                        state: { scheduler_id: e.scheduler_id, exam_id: e.exam_id, subject_id: e.subject_id, classroom_id: e.classroom_id }
+                                        state: {
+                                          scheduler_id: e.scheduler_id,
+                                          exam_id: e.exam_id,
+                                          subject_id: e.subject_id,
+                                          classroom_id: e.classroom_id,
+                                          exam_name: e.exam_name,
+                                          subject_name: e.subject_name,
+                                          class_name: e.class_name,
+                                          section_name: e.section_name,
+                                          total_marks: e.total_marks,
+                                          pass_marks: e.pass_marks,
+                                          exam_date: e.exam_date,
+                                        }
                                       });
                                     }}
                                    className={`w-40 h-9 rounded-lg text-white border text-sm font-medium transition-all duration-200 flex items-center justify-center whitespace-nowrap ${baseCls}`}
@@ -253,11 +403,22 @@ export default function Exams() {
                                 );
                               })()}
                             </>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${
+                                e._timing?.isOngoing
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              {e._timing?.isOngoing ? "In Progress" : "Scheduled"}
+                            </span>
                           )}
                         </div>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -268,14 +429,14 @@ export default function Exams() {
               <button
                 className="px-4 py-2 rounded-lg border border-[#f86730] text-[#f86730] hover:bg-[#f86730] hover:text-white text-sm font-medium transition-all disabled:opacity-50"
                 disabled={loading || pagination.page <= 1}
-                onClick={() => { const p = pagination.page - 1; setPage(p); load(p); }}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
               >
                 Prev
               </button>
               <button
                 className="px-3 py-1.5 rounded-lg border text-sm disabled:opacity-50"
                 disabled={loading || pagination.page >= pagination.total_pages}
-                onClick={() => { const p = pagination.page + 1; setPage(p); load(p); }}
+                onClick={() => setPage((p) => Math.min(pagination.total_pages, p + 1))}
               >
                 Next
               </button>

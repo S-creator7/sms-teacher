@@ -1,5 +1,7 @@
 import React from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { getTeacherClassrooms } from "../Utility/dashboardApi";
+import { hasClassTeacherAssignment } from "../Utility/hrmsUtils";
 import {
   LuLayoutDashboard,
   LuCalendar,

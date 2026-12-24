@@ -28,7 +28,7 @@ export default function ExamResultEntry() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
 
-  async function load() {
+  async function load({ resetPage = true } = {}) {
     try {
       setLoading(true);
       setError("");
@@ -42,8 +42,8 @@ export default function ExamResultEntry() {
         subject_name: first.subject_name || passed?.subject_name,
         class_name: first.class_name || passed?.class_name,
         section_name: first.section_name || passed?.section_name,
-        total_marks: first.total_marks || passed?.total_marks,
-        pass_marks: first.pass_marks || passed?.pass_marks,
+        total_marks: first.total_marks ?? passed?.total_marks,
+        pass_marks: first.pass_marks ?? passed?.pass_marks,
         exam_date: first.exam_date || passed?.exam_date,
       };
 
@@ -61,25 +61,33 @@ export default function ExamResultEntry() {
         }
       }
 
-      if ((!nextMeta.class_name || !nextMeta.section_name || !nextMeta.total_marks || !classroom_id)) {
+      if (!nextMeta.class_name || !nextMeta.section_name || nextMeta.total_marks == null || !classroom_id) {
         try {
-          const exLimit = 100; let page = 1; let totalPages = 1; let found;
-          do {
-            const ex = await getTeacherExams({ filter: 'past', page, limit: exLimit });
-            const exams = Array.isArray(ex?.resources?.data?.exams) ? ex.resources.data.exams : [];
-            for (const e of exams) {
-              if (String(e.scheduler_id) === String(schedulerId)) { found = e; break; }
-            }
-            const pg = ex?.resources?.data?.pagination; totalPages = Math.max(1, Number(pg?.total_pages || 1)); page += 1;
-          } while (!found && page <= totalPages && page <= 5);
+          const exLimit = 50;
+          let found;
+          for (const f of ["past", "upcoming"]) {
+            if (found) break;
+            let page = 1;
+            let totalPages = 1;
+            do {
+              const ex = await getTeacherExams({ filter: f, page, limit: exLimit });
+              const exams = Array.isArray(ex?.resources?.data?.exams) ? ex.resources.data.exams : [];
+              for (const e of exams) {
+                if (String(e.scheduler_id) === String(schedulerId)) { found = e; break; }
+              }
+              const pg = ex?.resources?.data?.pagination;
+              totalPages = Math.max(1, Number(pg?.total_pages || 1));
+              page += 1;
+            } while (!found && page <= totalPages && page <= 10);
+          }
           if (found) {
             nextMeta = {
               exam_name: nextMeta.exam_name || found.exam_name,
               subject_name: nextMeta.subject_name || found.subject_name,
               class_name: nextMeta.class_name || found.class_name,
               section_name: nextMeta.section_name || found.section_name,
-              total_marks: nextMeta.total_marks || found.total_marks,
-              pass_marks: nextMeta.pass_marks || found.pass_marks,
+              total_marks: nextMeta.total_marks ?? found.total_marks,
+              pass_marks: nextMeta.pass_marks ?? found.pass_marks,
               exam_date: nextMeta.exam_date || found.exam_date,
             };
             classroom_id = classroom_id || found.classroom_id;
@@ -87,7 +95,15 @@ export default function ExamResultEntry() {
         } catch (_) { /* ignore */ }
       }
 
-      setMeta(nextMeta);
+      setMeta({
+        exam_name: nextMeta.exam_name || "Exam",
+        subject_name: nextMeta.subject_name || "-",
+        class_name: nextMeta.class_name || "-",
+        section_name: nextMeta.section_name || "-",
+        total_marks: nextMeta.total_marks,
+        pass_marks: nextMeta.pass_marks,
+        exam_date: nextMeta.exam_date,
+      });
 
       let students = [];
       if (classroom_id) {
@@ -122,7 +138,7 @@ export default function ExamResultEntry() {
         };
       });
       setRows(merged);
-      setCurrentPage(1); // Reset to first page when data loads
+      if (resetPage) setCurrentPage(1);
     } catch (e) {
       setError(e?.response?.data?.message || e.message || "Failed to load students");
     } finally {
@@ -130,7 +146,7 @@ export default function ExamResultEntry() {
     }
   }
 
-  useEffect(() => { load(); }, [schedulerId]);
+  useEffect(() => { load({ resetPage: true }); }, [schedulerId]);
 
   function updateRow(idx, field, value) {
     setRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: value } : r)));
@@ -161,17 +177,47 @@ export default function ExamResultEntry() {
         }
         const val = Number(r.marks_obtained);
         if (Number.isNaN(val)) {
-          toast.error(`Row ${i + 1}: Marks must be a number`);
+          toast.error(`Row ${i + 1} (${r.student_name || r.roll_no}): Marks must be a valid number`);
           return;
         }
         if (val < 0) {
-          toast.error(`Row ${i + 1}: Marks cannot be negative`);
+          toast.error(`Row ${i + 1} (${r.student_name || r.roll_no}): Marks cannot be negative`);
           return;
         }
-        if (max !== undefined && val > max) {
-          toast.error(`Row ${i + 1}: Marks cannot exceed total (${max})`);
+        if (max !== undefined && !Number.isNaN(max) && val > max) {
+          toast.error(`Row ${i + 1} (${r.student_name || r.roll_no}): Marks cannot exceed total (${max})`);
           return;
         }
+        const decimals = (String(rawMarks).trim().split(".")[1] || "").length;
+        if (decimals > 2) {
+          toast.error(`Row ${i + 1} (${r.student_name || r.roll_no}): Marks can have at most 2 decimal places`);
+          return;
+        }
+        if ((r.remarks ?? "").length > 500) {
+          toast.error(`Row ${i + 1} (${r.student_name || r.roll_no}): Remarks cannot exceed 500 characters`);
+          return;
+        }
+
+        const entry = {
+          student_id: r.student_id,
+          marks_obtained: val,
+          remarks: r.remarks ?? "",
+        };
+
+        if (isExisting) {
+          updatedResults.push(entry);
+        } else {
+          newResults.push(entry);
+        }
+      }
+
+      if (newResults.length === 0 && updatedResults.length === 0) {
+        if (rows.length > 0 && pendingUnfilledCount === 0) {
+          toast("No changes detected.");
+        } else {
+          toast.error("Please enter or modify marks for at least one student before saving.");
+        }
+        return;
       }
 
       const emptyNewMarks = newRows.filter(
@@ -217,6 +263,7 @@ export default function ExamResultEntry() {
       navigate(`/results/${schedulerId}`);
     } catch (e) {
       toast.error(e?.response?.data?.message || e.message || "Failed to save results");
+      await load({ resetPage: false });
     } finally {
       setSubmitting(false);
     }
@@ -226,7 +273,31 @@ export default function ExamResultEntry() {
     navigate(-1);
   };
 
-  // Pagination calculations
+  // Pagination & progress calculations
+  const savedCount = rows.filter((r) => r.result_id != null).length;
+  const readyNewCount = rows.filter(
+    (r) =>
+      r.result_id == null &&
+      r.marks_obtained !== "" &&
+      r.marks_obtained !== null &&
+      r.marks_obtained !== undefined &&
+      String(r.marks_obtained).trim() !== ""
+  ).length;
+  const modifiedSavedCount = rows.filter((r) => {
+    if (r.result_id == null) return false;
+    const rawMarks = r.marks_obtained;
+    const isBlank =
+      rawMarks === "" ||
+      rawMarks === null ||
+      rawMarks === undefined ||
+      String(rawMarks).trim() === "";
+    const marksChanged = isBlank || Number(rawMarks) !== Number(r.original_marks);
+    const remarksChanged = (r.remarks ?? "") !== (r.original_remarks ?? "");
+    return marksChanged || remarksChanged;
+  }).length;
+  const readyCount = readyNewCount + modifiedSavedCount;
+  const pendingCount = rows.length - savedCount - readyNewCount;
+
   const totalPages = Math.ceil(rows.length / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
@@ -300,7 +371,16 @@ export default function ExamResultEntry() {
                         <tr key={r.student_id || idx} className={`hover:bg-gray-50/80 transition ${isDirty ? "bg-orange-50/40" : ""}`}>
                           <td className="px-2 py-1.5 border-b text-gray-500">{globalIdx + 1}</td>
                           <td className="px-2 py-1.5 border-b font-medium text-gray-800">{r.roll_no}</td>
-                          <td className="px-2 py-1.5 border-b text-gray-700">{r.student_name || '-'}</td>
+                          <td className="px-2 py-1.5 border-b text-gray-700">
+                            <div className="flex items-center gap-1.5">
+                              <span>{r.student_name || '-'}</span>
+                              {isModified ? (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-medium">Edited</span>
+                              ) : isSaved ? (
+                                <span className="px-1.5 py-0.5 rounded bg-green-50 text-green-700 border border-green-200 text-[10px] font-medium">Saved</span>
+                              ) : null}
+                            </div>
+                          </td>
                           <td className="px-2 py-1.5 border-b w-28">
                             <input
                               type="number"
@@ -315,6 +395,7 @@ export default function ExamResultEntry() {
                           <td className="px-2 py-1.5 border-b">
                             <input
                               value={r.remarks}
+                              maxLength={500}
                               onChange={(e) => updateRow(globalIdx, "remarks", e.target.value)}
                               className="w-full border border-gray-300 rounded-md px-1.5 py-0.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#f86730] focus:border-transparent transition"
                               placeholder="Remarks"
@@ -358,17 +439,20 @@ export default function ExamResultEntry() {
               </div>
             )}
 
-            {/* Student Count */}
+            {/* Student Count & Progress */}
             {!loading && rows.length > 0 && (
-              <div className="mt-2 text-xs text-gray-400">
-                Total: {rows.length} student{rows.length > 1 ? 's' : ''}
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-500">
+                <span>Total: {rows.length} student{rows.length > 1 ? 's' : ''}</span>
+                <span className="text-green-700">Saved: {savedCount}</span>
+                {readyCount > 0 && <span className="text-[#f86730] font-medium">Ready to save: {readyCount}</span>}
+                <span>Pending: {pendingCount}</span>
               </div>
             )}
 
             <div className="mt-3 flex flex-col sm:flex-row items-center justify-end gap-1.5">
               <button 
                 type="button" 
-                onClick={load} 
+                onClick={() => load({ resetPage: false })} 
                 className="px-2.5 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 border border-gray-300 text-xs transition-colors duration-200 w-full sm:w-auto" 
                 disabled={loading || submitting}
               >

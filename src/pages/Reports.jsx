@@ -246,17 +246,41 @@ export default function Reports() {
     }
   }
 
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds]);
+
   async function doGenerate() {
     setError("");
     setSuccess("");
+    if (cooldownSeconds > 0) {
+      setError(`Please wait ${cooldownSeconds}s before generating reports again.`);
+      return;
+    }
     if (!validateForm()) return;
+
+    const uniqueSchedulerIds = [...new Set(selectedSchedulerIds.map(Number).filter(Boolean))];
+    const uniqueStudentIds = [...new Set(selectedStudentIds.map(Number).filter(Boolean))];
+    if (uniqueSchedulerIds.length > 20) {
+      setError("Maximum 20 exam schedules allowed per request.");
+      return;
+    }
+    if (uniqueStudentIds.length > 50) {
+      setError("Maximum 50 students allowed per report generation request.");
+      return;
+    }
+
     try {
       setSubmitting(true);
       setGeneratingAction("generate");
       const body = {
         classroom_id: Number(classroomId),
-        scheduler_ids: selectedSchedulerIds,
-        ...(selectedStudentIds.length > 0 ? { student_ids: selectedStudentIds } : {}),
+        scheduler_ids: uniqueSchedulerIds,
+        ...(uniqueStudentIds.length > 0 ? { student_ids: uniqueStudentIds } : {}),
         ...(termLabel.trim() ? { term_label: termLabel.trim() } : {}),
         ...(templateId.trim() ? { template_id: templateId.trim() } : {}),
         ...(reportDate ? { report_date: reportDate } : {}),
@@ -278,7 +302,17 @@ export default function Reports() {
       await loadList(1, listClassroomId, listSearch);
       setPage(1);
     } catch (e) {
-      setError(e?.response?.data?.message || e.message || "Generate failed");
+      const status = e?.response?.status;
+      const msg = e?.response?.data?.message || e.message || "Generate failed";
+      if (status === 429) {
+        const retryAfter = parseInt(e?.response?.headers?.["retry-after"], 10) || 60;
+        setCooldownSeconds(retryAfter);
+        setError(msg);
+      } else if (status === 409) {
+        setError(msg || "Report generation is already in progress for this classroom and term.");
+      } else {
+        setError(msg);
+      }
     } finally {
       setSubmitting(false);
       setGeneratingAction("");
