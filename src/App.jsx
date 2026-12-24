@@ -22,6 +22,8 @@ import ExamResults from "./pages/ExamResults";
 import ExamResultDetail from "./pages/ExamResultDetail";
 import ExamResultEntry from "./pages/ExamResultEntry";
 import Reports from "./pages/Reports";
+import Leave from "./pages/Leave";
+import HouseAllocation from "./pages/HouseAllocation";
 import Posh from "./pages/Posh";
 import Assignments from "./pages/Assignments";
 import Activities from "./pages/Activities";
@@ -303,6 +305,22 @@ useEffect(() => {
                 element={
                   <ProtectedRoute>
                     <Reports />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/student-leaves"
+                element={
+                  <ProtectedRoute>
+                    <Leave />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/house-allocation"
+                element={
+                  <ProtectedRoute>
+                    <HouseAllocation />
                   </ProtectedRoute>
                 }
               />

@@ -104,3 +104,30 @@ export async function submitBatchResults(scheduler_id, results = []) {
 
   return out;
 }
+
+export async function updateStudentResult(scheduler_id, student_id, body) {
+  const res = await axios.put(
+    `${API_ENDPOINT}/v1/teacher/exam/${scheduler_id}/results/${student_id}`,
+    body,
+    {
+      headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+    }
+  );
+  return res.data;
+}
+
+export async function updateBatchResults(scheduler_id, results = []) {
+  const out = [];
+
+  for (const r of results) {
+    const payload = {
+      marks_obtained: r.marks_obtained,
+      remarks: r.remarks ?? "",
+    };
+
+    const res = await updateStudentResult(scheduler_id, r.student_id, payload);
+    out.push(res);
+  }
+
+  return out;
+}
