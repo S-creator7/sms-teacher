@@ -157,6 +157,10 @@ export default function Assignments() {
       toast.error("Please enter a valid due date with a 4-digit year.");
       return;
     }
+    if (form.due_date < getTodayDateISO()) {
+      toast.error("Due date cannot be in the past.");
+      return;
+    }
     if (isStudentSelectionRequired) {
       if (form.assignment_level === "individual" && form.student_ids.length !== 1) {
         toast.error("Select exactly one student for Individual level");
@@ -384,6 +388,7 @@ export default function Assignments() {
                 </label>
                 <input
                   type="date"
+                  min={getTodayDateISO()}
                   max="9999-12-31"
                   className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] transition"
                   value={form.due_date}

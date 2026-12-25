@@ -1,17 +1,6 @@
 import { FaPaperclip, FaPaperPlane, FaSearch, FaArchive, FaInfoCircle, FaEdit, FaTrash, FaShare, FaCheck, FaCheckDouble, FaEllipsisV, FaTimes } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
-
-function formatTime(ts) {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatDate(ts) {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return d.toLocaleDateString();
-}
+import { formatChatTime as formatTime } from "../../Utility/chatApi";
 
 export default function ConversationSidebar({
   conversations,
@@ -135,7 +124,7 @@ export default function ConversationSidebar({
                       {`${conv.parent_first_name || ""} ${conv.parent_last_name || ""}`.trim()}
                     </div>
                     <div className="text-[10px] text-gray-400 whitespace-nowrap ml-2">
-                      {formatTime(conv.last_message_at || conv.created_at)}
+                      {formatTime(conv.last_message_at || conv.last_message_time || conv.created_at)}
                     </div>
                   </div>
                   <div className="flex justify-between items-center">
