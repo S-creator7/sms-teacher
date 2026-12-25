@@ -31,19 +31,9 @@ import {
   startConversation,
   softDeleteMessage,
   forwardMessage,
+  formatChatTime as formatTime,
+  formatChatDate as formatDate,
 } from "../Utility/chatApi";
-
-function formatTime(ts) {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatDate(ts) {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return d.toLocaleDateString();
-}
 
 export default function Chat() {
   const [conversations, setConversations] = useState([]);

@@ -1,11 +1,6 @@
 import MessageBubble from "./MessageBubble";
 import { useEffect, useRef, useMemo } from "react";
-
-function formatDate(ts) {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return d.toLocaleDateString();
-}
+import { formatChatDate as formatDate } from "../../Utility/chatApi";
 
 export default function MessageList({ messages, loadingMessages, showMessageMenu, onForward, onShowMessageMenu, onDeleteMessage, onImageClick }) {
   const endRef = useRef(null);

@@ -1,11 +1,6 @@
 import { FaEllipsisV, FaShare, FaTrash, FaCheck, FaCheckDouble, FaFileAlt, FaDownload } from "react-icons/fa";
 import { useState } from "react";
-
-function formatTime(ts) {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
+import { formatChatTime as formatTime } from "../../Utility/chatApi";
 
 function isImage(fileName) {
   if (!fileName) return false;

@@ -4,18 +4,6 @@ import { FaSearch, FaInfoCircle, FaTimes } from "react-icons/fa";
 import { searchMessages } from "../../Utility/chatApi";
 import { useState, useEffect } from "react";
 
-function formatTime(ts) {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatDate(ts) {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return d.toLocaleDateString();
-}
-
 export default function ChatWindow({ 
   conversation, 
   messages, 

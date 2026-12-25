@@ -155,27 +155,39 @@ export default function ExamResultEntry() {
   async function handleSubmit(e) {
     e.preventDefault();
     try {
-      const max = Number(meta.total_marks) || undefined;
+      const max =
+        meta.total_marks !== null && meta.total_marks !== undefined && meta.total_marks !== ""
+          ? Number(meta.total_marks)
+          : undefined;
 
       const isRowDirty = (r) =>
         String(r.marks_obtained ?? "") !== String(r.initial_marks ?? "") ||
         String(r.remarks ?? "") !== String(r.initial_remarks ?? "");
 
-      const dirtyExisting = rows.filter((r) => r.result_id != null && isRowDirty(r));
-      const newRows = rows.filter((r) => r.result_id == null);
+      const newResults = [];
+      const updateResults = [];
 
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
         const isExisting = r.result_id != null;
         if (isExisting && !isRowDirty(r)) continue;
-        if (!isExisting && (r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined)) {
+
+        const rawMarks = r.marks_obtained;
+        const isBlank =
+          rawMarks === "" ||
+          rawMarks === null ||
+          rawMarks === undefined ||
+          String(rawMarks).trim() === "";
+
+        if (!isExisting && isBlank) {
           continue;
         }
-        if (isExisting && (r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined)) {
+        if (isExisting && isBlank) {
           toast.error(`Row ${i + 1}: Marks are required`);
           return;
         }
-        const val = Number(r.marks_obtained);
+
+        const val = Number(rawMarks);
         if (Number.isNaN(val)) {
           toast.error(`Row ${i + 1} (${r.student_name || r.roll_no}): Marks must be a valid number`);
           return;
@@ -205,46 +217,26 @@ export default function ExamResultEntry() {
         };
 
         if (isExisting) {
-          updatedResults.push(entry);
+          updateResults.push(entry);
         } else {
           newResults.push(entry);
         }
       }
 
-      if (newResults.length === 0 && updatedResults.length === 0) {
-        if (rows.length > 0 && pendingUnfilledCount === 0) {
+      if (newResults.length === 0 && updateResults.length === 0) {
+        const pendingUnfilled = rows.filter(
+          (r) =>
+            r.result_id == null &&
+            (r.marks_obtained === "" ||
+              r.marks_obtained === null ||
+              r.marks_obtained === undefined ||
+              String(r.marks_obtained).trim() === "")
+        ).length;
+        if (rows.length > 0 && pendingUnfilled === 0) {
           toast("No changes detected.");
         } else {
           toast.error("Please enter or modify marks for at least one student before saving.");
         }
-        return;
-      }
-
-      const emptyNewMarks = newRows.filter(
-        (r) => r.marks_obtained === "" || r.marks_obtained === null || r.marks_obtained === undefined
-      );
-
-      if (newRows.length > 0 && dirtyExisting.length === 0 && emptyNewMarks.length > 0) {
-        toast.error("Marks are required for all students.");
-        return;
-      }
-
-      const newResults = newRows
-        .filter((r) => r.marks_obtained !== "" && r.marks_obtained !== null && r.marks_obtained !== undefined)
-        .map((r) => ({
-          student_id: r.student_id,
-          marks_obtained: Number(r.marks_obtained),
-          remarks: r.remarks || "",
-        }));
-
-      const updateResults = dirtyExisting.map((r) => ({
-        student_id: r.student_id,
-        marks_obtained: Number(r.marks_obtained),
-        remarks: r.remarks || "",
-      }));
-
-      if (newResults.length === 0 && updateResults.length === 0) {
-        toast.error("No changes detected. Please enter or modify marks before saving.");
         return;
       }
 
@@ -283,18 +275,12 @@ export default function ExamResultEntry() {
       r.marks_obtained !== undefined &&
       String(r.marks_obtained).trim() !== ""
   ).length;
-  const modifiedSavedCount = rows.filter((r) => {
-    if (r.result_id == null) return false;
-    const rawMarks = r.marks_obtained;
-    const isBlank =
-      rawMarks === "" ||
-      rawMarks === null ||
-      rawMarks === undefined ||
-      String(rawMarks).trim() === "";
-    const marksChanged = isBlank || Number(rawMarks) !== Number(r.original_marks);
-    const remarksChanged = (r.remarks ?? "") !== (r.original_remarks ?? "");
-    return marksChanged || remarksChanged;
-  }).length;
+  const modifiedSavedCount = rows.filter(
+    (r) =>
+      r.result_id != null &&
+      (String(r.marks_obtained ?? "") !== String(r.initial_marks ?? "") ||
+        String(r.remarks ?? "") !== String(r.initial_remarks ?? ""))
+  ).length;
   const readyCount = readyNewCount + modifiedSavedCount;
   const pendingCount = rows.length - savedCount - readyNewCount;
 
@@ -363,12 +349,13 @@ export default function ExamResultEntry() {
                   ) : (
                     currentRows.map((r, idx) => {
                       const globalIdx = startIndex + idx;
-                      const isDirty =
-                        r.result_id != null &&
+                      const isSaved = r.result_id != null;
+                      const isModified =
+                        isSaved &&
                         (String(r.marks_obtained ?? "") !== String(r.initial_marks ?? "") ||
                           String(r.remarks ?? "") !== String(r.initial_remarks ?? ""));
                       return (
-                        <tr key={r.student_id || idx} className={`hover:bg-gray-50/80 transition ${isDirty ? "bg-orange-50/40" : ""}`}>
+                        <tr key={r.student_id || idx} className={`hover:bg-gray-50/80 transition ${isModified ? "bg-orange-50/40" : ""}`}>
                           <td className="px-2 py-1.5 border-b text-gray-500">{globalIdx + 1}</td>
                           <td className="px-2 py-1.5 border-b font-medium text-gray-800">{r.roll_no}</td>
                           <td className="px-2 py-1.5 border-b text-gray-700">
