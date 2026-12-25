@@ -1,52 +1,123 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { eventsApi } from "../Utility/eventsApi";
-import { LuSearch, LuDownload, LuAward, LuUser, LuCalendar, LuTag, LuBookOpen } from "react-icons/lu";
+import { LuSearch, LuDownload, LuAward, LuUser, LuCalendar, LuTag, LuBookOpen, LuX } from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+
+const PAGE_LIMIT = 10;
 
 const Certificates = () => {
   const navigate = useNavigate();
   const [certificates, setCertificates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [downloadingId, setDownloadingId] = useState(null);
+  const requestRef = useRef(0);
 
-  const fetchCertificates = async () => {
+  const fetchCertificates = useCallback(async (pageToLoad, queryText) => {
+    const reqId = ++requestRef.current;
     try {
       setLoading(true);
-      const params = {
-        page: currentPage,
-        limit: 10,
-      };
-      
-      if (searchTerm) params.search = searchTerm;
+      const cleanQuery = String(queryText || "").trim().toLowerCase();
 
-      const response = await eventsApi.getCertificates(params);
-      
-      if (response.status && response.resources) {
-        setCertificates(response.resources.data || []);
-        setTotalPages(response.resources.total_pages || 1);
-        setTotal(response.resources.total || 0);
+      if (!cleanQuery) {
+        const response = await eventsApi.getCertificates({
+          page: pageToLoad,
+          limit: PAGE_LIMIT,
+        });
+        if (reqId !== requestRef.current) return;
+
+        if (response.status && response.resources) {
+          setCertificates(response.resources.data || []);
+          setTotalPages(Math.max(1, Number(response.resources.total_pages || 1)));
+          setTotal(Number(response.resources.total || 0));
+        }
+        return;
+      }
+
+      // Fetch all certificate pages and filter client-side across student, event, class, category & achievement
+      const allRows = [];
+      let fetchPage = 1;
+      let serverTotalPages = 1;
+      do {
+        const res = await eventsApi.getCertificates({
+          page: fetchPage,
+          limit: 100,
+        });
+        if (reqId !== requestRef.current) return;
+        const chunk = Array.isArray(res?.resources?.data) ? res.resources.data : [];
+        allRows.push(...chunk);
+        serverTotalPages = Math.max(1, Number(res?.resources?.total_pages || 1));
+        fetchPage += 1;
+      } while (fetchPage <= serverTotalPages && fetchPage <= 10);
+
+      const matched = allRows.filter((cert) => {
+        const studentName = [cert.first_name, cert.middle_name, cert.last_name]
+          .filter(Boolean)
+          .join(" ");
+        const haystack = [
+          studentName,
+          cert.admission_number,
+          cert.event_name,
+          cert.category,
+          cert.achievement,
+          cert.class_name,
+          cert.section_name,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(cleanQuery);
+      });
+
+      const computedTotal = matched.length;
+      const computedPages = Math.max(1, Math.ceil(computedTotal / PAGE_LIMIT));
+      const safePage = Math.min(Math.max(1, pageToLoad), computedPages);
+      const start = (safePage - 1) * PAGE_LIMIT;
+
+      setCertificates(matched.slice(start, start + PAGE_LIMIT));
+      setTotal(computedTotal);
+      setTotalPages(computedPages);
+      if (safePage !== pageToLoad) {
+        setCurrentPage(safePage);
       }
     } catch (error) {
+      if (reqId !== requestRef.current) return;
       console.error("Error fetching certificates:", error);
       toast.error("Failed to load certificates");
     } finally {
-      setLoading(false);
+      if (reqId === requestRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchCertificates();
-  }, [currentPage, searchTerm]);
+    const trimmed = searchTerm.trim();
+    const timer = setTimeout(() => {
+      setCurrentPage(1);
+      setDebouncedSearch(trimmed);
+    }, trimmed ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    fetchCertificates(currentPage, debouncedSearch);
+  }, [currentPage, debouncedSearch, fetchCertificates]);
 
   const handleSearch = (e) => {
     e.preventDefault();
+    const trimmed = searchTerm.trim();
     setCurrentPage(1);
-    fetchCertificates();
+    if (trimmed === debouncedSearch && currentPage === 1) {
+      fetchCertificates(1, trimmed);
+    } else {
+      setDebouncedSearch(trimmed);
+    }
   };
 
   const handleDownloadCertificate = async (studentEventId, studentName) => {
@@ -84,7 +155,7 @@ const Certificates = () => {
 
   const getAchievementColor = (achievement) => {
     if (!achievement) return 'bg-gray-100 text-gray-700 border-gray-200';
-    
+
     const achievementLower = achievement.toLowerCase();
     if (achievementLower.includes('first') || achievementLower.includes('1st')) {
       return 'bg-yellow-100 text-yellow-700 border-yellow-200';
@@ -133,11 +204,21 @@ const Certificates = () => {
                   <LuSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
                   <input
                     type="text"
-                    placeholder="Search by student name or event..."
+                    placeholder="Search by student name, ID, class, or event..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-9 pr-4 py-1.5 text-sm border border-gray-300 rounded-md focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] transition bg-white"
+                    className="w-full pl-9 pr-8 py-1.5 text-sm border border-gray-300 rounded-md focus:border-[#f86730] focus:ring-1 focus:ring-[#f86730] transition bg-white"
                   />
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchTerm("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      title="Clear search"
+                    >
+                      <LuX className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
               <button

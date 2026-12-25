@@ -81,6 +81,24 @@ function StatusBadge({ status }) {
   return <span className={getStatusBadge(status)}>{label}</span>;
 }
 
+function getTodayDateISO() {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function clampFourDigitYear(value) {
+  if (!value) return value;
+  const parts = String(value).split("-");
+  if (parts[0] && parts[0].length > 4) {
+    parts[0] = parts[0].slice(0, 4);
+    return parts.join("-");
+  }
+  return value;
+}
+
 // Current academic year (e.g. 2026-2027)
 function getCurrentAcademicYear() {
   const now = new Date();
@@ -95,6 +113,70 @@ function getCurrentAcademicYear() {
 function toBackendTime(t) {
   if (!t) return null;
   return t.length === 5 ? `${t}:00` : t;
+}
+
+const HOURS_12 = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
+
+function to12hParts(time24) {
+  const [hStr = "12", mStr = "00"] = String(time24 || "12:00").split(":");
+  const h24 = parseInt(hStr, 10);
+  const minute = String(parseInt(mStr, 10) || 0).padStart(2, "0");
+  if (Number.isNaN(h24)) return { hour12: "12", minute: "00", period: "PM" };
+  const period = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 || 12;
+  return { hour12: String(h12).padStart(2, "0"), minute, period };
+}
+
+function to24hString(hour12, minute, period) {
+  let h = parseInt(hour12, 10) || 12;
+  if (period === "AM") {
+    h = h === 12 ? 0 : h;
+  } else {
+    h = h === 12 ? 12 : h + 12;
+  }
+  return `${String(h).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+function Time12hPicker({ value, onChange }) {
+  const { hour12, minute, period } = to12hParts(value);
+  return (
+    <div className="grid grid-cols-3 gap-1.5 mt-1">
+      <select
+        value={hour12}
+        onChange={(e) => onChange(to24hString(e.target.value, minute, period))}
+        className="p-2 border rounded-xl bg-white focus:outline-orange-500 text-xs"
+        aria-label="Hour"
+      >
+        {HOURS_12.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </select>
+      <select
+        value={minute}
+        onChange={(e) => onChange(to24hString(hour12, e.target.value, period))}
+        className="p-2 border rounded-xl bg-white focus:outline-orange-500 text-xs"
+        aria-label="Minute"
+      >
+        {MINUTES_60.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+      <select
+        value={period}
+        onChange={(e) => onChange(to24hString(hour12, minute, e.target.value))}
+        className="p-2 border rounded-xl bg-white focus:outline-orange-500 text-xs font-semibold"
+        aria-label="AM or PM"
+      >
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+      </select>
+    </div>
+  );
 }
 
 // Get default leave type id from balances or types
@@ -138,12 +220,14 @@ export default function HrmsLeaves() {
   const [isGatePassModalOpen, setIsGatePassModalOpen] = useState(false);
   const [submittingGatePass, setSubmittingGatePass] = useState(false);
   const [gatePassForm, setGatePassForm] = useState({
-    pass_date: new Date().toISOString().split("T")[0],
+    pass_date: getTodayDateISO(),
     out_time: "13:00",
     expected_return_time: "14:30",
     reason: "",
     purpose: "OFFICIAL",
   });
+
+  const todayISO = getTodayDateISO();
 
   // ===================== LOADERS =====================
 
@@ -231,7 +315,16 @@ export default function HrmsLeaves() {
       toast.error("Please provide a reason");
       return;
     }
-    if (new Date(leaveForm.from_date) > new Date(leaveForm.to_date)) {
+    const today = getTodayDateISO();
+    if (leaveForm.from_date < today) {
+      toast.error("Past dates are not allowed for From Date");
+      return;
+    }
+    if (leaveForm.to_date < today) {
+      toast.error("Past dates are not allowed for To Date");
+      return;
+    }
+    if (leaveForm.from_date > leaveForm.to_date) {
       toast.error("From date cannot be after To date");
       return;
     }
@@ -312,8 +405,16 @@ export default function HrmsLeaves() {
       toast.error("Please select a date");
       return;
     }
+    if (gatePassForm.pass_date < getTodayDateISO()) {
+      toast.error("Past date is not allowed for Gate Pass");
+      return;
+    }
     if (!gatePassForm.out_time || !gatePassForm.expected_return_time) {
       toast.error("Please fill out and expected return time");
+      return;
+    }
+    if (gatePassForm.expected_return_time <= gatePassForm.out_time) {
+      toast.error("Expected Return time must be greater than Out Time");
       return;
     }
     if (!gatePassForm.reason.trim()) {
@@ -404,8 +505,8 @@ export default function HrmsLeaves() {
               onClick={() => {
                 setLeaveForm({
                   leave_type_id: getDefaultLeaveTypeId(balances, leaveTypes),
-                  from_date: new Date().toISOString().split("T")[0],
-                  to_date: new Date().toISOString().split("T")[0],
+                  from_date: getTodayDateISO(),
+                  to_date: getTodayDateISO(),
                   is_half_day: false,
                   half_day_session: "NONE",
                   reason: "",
@@ -422,7 +523,7 @@ export default function HrmsLeaves() {
             <button
               onClick={() => {
                 setGatePassForm({
-                  pass_date: new Date().toISOString().split("T")[0],
+                  pass_date: getTodayDateISO(),
                   out_time: "13:00",
                   expected_return_time: "14:30",
                   reason: "",
@@ -788,10 +889,20 @@ export default function HrmsLeaves() {
                   <input
                     type="date"
                     required
+                    min={todayISO}
+                    max="9999-12-31"
                     value={leaveForm.from_date}
-                    onChange={(e) =>
-                      setLeaveForm({ ...leaveForm, from_date: e.target.value })
-                    }
+                    onChange={(e) => {
+                      const nextFrom = clampFourDigitYear(e.target.value);
+                      setLeaveForm((prev) => ({
+                        ...prev,
+                        from_date: nextFrom,
+                        to_date:
+                          prev.to_date && nextFrom && prev.to_date < nextFrom
+                            ? nextFrom
+                            : prev.to_date,
+                      }));
+                    }}
                     className="w-full p-2.5 border rounded-xl mt-1 focus:outline-orange-500"
                   />
                 </div>
@@ -802,9 +913,18 @@ export default function HrmsLeaves() {
                   <input
                     type="date"
                     required
+                    min={
+                      leaveForm.from_date && leaveForm.from_date > todayISO
+                        ? leaveForm.from_date
+                        : todayISO
+                    }
+                    max="9999-12-31"
                     value={leaveForm.to_date}
                     onChange={(e) =>
-                      setLeaveForm({ ...leaveForm, to_date: e.target.value })
+                      setLeaveForm({
+                        ...leaveForm,
+                        to_date: clampFourDigitYear(e.target.value),
+                      })
                     }
                     className="w-full p-2.5 border rounded-xl mt-1 focus:outline-orange-500"
                   />
@@ -963,59 +1083,64 @@ export default function HrmsLeaves() {
               onSubmit={handleRequestGatePass}
               className="p-5 overflow-y-auto space-y-4 grow text-xs"
             >
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="font-semibold text-gray-600">
-                    Date *
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={gatePassForm.pass_date}
-                    onChange={(e) =>
-                      setGatePassForm({
-                        ...gatePassForm,
-                        pass_date: e.target.value,
-                      })
-                    }
-                    className="w-full p-2 border rounded-xl mt-1 focus:outline-orange-500"
-                  />
-                </div>
+              <div>
+                <label className="font-semibold text-gray-600">
+                  Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  min={todayISO}
+                  max="9999-12-31"
+                  value={gatePassForm.pass_date}
+                  onChange={(e) =>
+                    setGatePassForm({
+                      ...gatePassForm,
+                      pass_date: clampFourDigitYear(e.target.value),
+                    })
+                  }
+                  className="w-full p-2.5 border rounded-xl mt-1 focus:outline-orange-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-gray-600">
                     Out Time *
                   </label>
-                  <input
-                    type="time"
-                    required
+                  <Time12hPicker
                     value={gatePassForm.out_time}
-                    onChange={(e) =>
-                      setGatePassForm({
-                        ...gatePassForm,
-                        out_time: e.target.value,
-                      })
+                    onChange={(val) =>
+                      setGatePassForm((prev) => ({
+                        ...prev,
+                        out_time: val,
+                      }))
                     }
-                    className="w-full p-2 border rounded-xl mt-1 focus:outline-orange-500"
                   />
                 </div>
                 <div>
                   <label className="font-semibold text-gray-600">
                     Expected Return *
                   </label>
-                  <input
-                    type="time"
-                    required
+                  <Time12hPicker
                     value={gatePassForm.expected_return_time}
-                    onChange={(e) =>
-                      setGatePassForm({
-                        ...gatePassForm,
-                        expected_return_time: e.target.value,
-                      })
+                    onChange={(val) =>
+                      setGatePassForm((prev) => ({
+                        ...prev,
+                        expected_return_time: val,
+                      }))
                     }
-                    className="w-full p-2 border rounded-xl mt-1 focus:outline-orange-500"
                   />
                 </div>
               </div>
+
+              {gatePassForm.out_time &&
+                gatePassForm.expected_return_time &&
+                gatePassForm.expected_return_time <= gatePassForm.out_time && (
+                  <p className="text-[11px] font-medium text-rose-600 -mt-2">
+                    Expected Return time must be greater than Out Time.
+                  </p>
+                )}
 
               <div>
                 <label className="font-semibold text-gray-600">

@@ -238,3 +238,28 @@ export async function debugMessage(messageId) {
   );
   return response.data;
 }
+
+export function parseChatTimestamp(ts) {
+  if (!ts) return null;
+  if (ts instanceof Date) return ts;
+  const raw = String(ts).trim();
+  const normalized =
+    raw.includes(" ") && !raw.includes("T") ? raw.replace(" ", "T") : raw;
+  // Backend serializes MySQL IST timestamps with a trailing "Z"; strip it so
+  // browsers render wall-clock time instead of shifting an extra +05:30.
+  const localWallClock = normalized.replace(/Z$/i, "");
+  const parsed = new Date(localWallClock);
+  return Number.isNaN(parsed.getTime()) ? new Date(raw) : parsed;
+}
+
+export function formatChatTime(ts) {
+  const d = parseChatTimestamp(ts);
+  if (!d || Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+export function formatChatDate(ts) {
+  const d = parseChatTimestamp(ts);
+  if (!d || Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString();
+}
