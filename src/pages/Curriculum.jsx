@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getTeacherClassrooms } from "../Utility/attendanceApi";
-import { getCurriculumApi, getSubjectsApi } from "../Utility/curriculumApi";
+import {
+  filterAssignedSubjects,
+  getCurriculumApi,
+  getSubjectsApi,
+} from "../Utility/curriculumApi";
+import { UserContext } from "../components/Provider";
 
 export default function Curriculum() {
   const navigate = useNavigate();
+  const { profile, loading: profileLoading } = useContext(UserContext) || {};
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [classrooms, setClassrooms] = useState([]);
@@ -102,6 +108,13 @@ export default function Curriculum() {
     }
   }, [selected.class_id, selected.classroom_id]);
 
+  const visibleSubjects = useMemo(
+    () => filterAssignedSubjects(subjects, profile),
+    [subjects, profile]
+  );
+
+  const isLoading = loading || (!profile && Boolean(profileLoading));
+
   const selectedMeta = useMemo(() => {
     const classData = classrooms.find(c => String(c.class_id) === String(selected.class_id));
     if (!classData) return null;
@@ -184,7 +197,7 @@ export default function Curriculum() {
                 </tr>
               </thead>
               <tbody>
-                {loading ? (
+                {isLoading ? (
                   [...Array(6)].map((_, i) => (
                     <tr key={i} className="animate-pulse">
                       <td className="px-4 py-3"><div className="h-4 bg-gray-200 rounded" /></td>
@@ -200,14 +213,14 @@ export default function Curriculum() {
                       <div className="text-gray-500 text-sm">No classrooms assigned to you.</div>
                     </td>
                   </tr>
-                ) : subjects.length === 0 ? (
+                ) : visibleSubjects.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-8 text-center">
                       <div className="text-gray-500 text-sm">No curriculum found for selected class</div>
                     </td>
                   </tr>
                 ) : (
-                  subjects.map((s, idx) => (
+                  visibleSubjects.map((s, idx) => (
                     <tr key={s.subject_id || idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
                       <td className="px-4 py-3 text-sm text-gray-700">{idx + 1}</td>
                       <td className="px-4 py-3">
@@ -236,8 +249,9 @@ export default function Curriculum() {
                       </td>
                       <td className="px-4 py-3">
                         <button
-                         className="bg-[#fb8c5a] text-white hover:bg-[#f86730] font-medium px-4 py-2 rounded-lg text-sm transition-all duration-200 shadow-sm"
-                          onClick={() => navigate(`/curriculum/detail/${s.subject_id}?class_id=${selected.class_id}&classroom_id=${selected.classroom_id}`)}
+                          type="button"
+                          className="bg-[#f86730] text-white hover:bg-[#e55a29] font-medium px-4 py-2 rounded-lg text-sm transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer"
+                          onClick={() => navigate(`/curriculum/detail/${s.subject_id}?class_id=${selected.class_id}&classroom_id=${selected.classroom_id}&class_name=${encodeURIComponent(selectedMeta?.class_name || '')}&section_name=${encodeURIComponent(selectedMeta?.section_name || '')}`)}
                         >
                           View Details
                         </button>

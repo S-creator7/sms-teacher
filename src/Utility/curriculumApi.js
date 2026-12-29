@@ -122,3 +122,30 @@ export async function updateTopicProgressApi(body) {
   );
   return res.data;
 }
+
+// Filter classroom subject list down to only the teacher's assigned subjects in profile.subjectDetail
+export function filterAssignedSubjects(subjectList = [], profile = null) {
+  const list = Array.isArray(subjectList) ? subjectList : [];
+  const assigned = Array.isArray(profile?.subjectDetail) ? profile.subjectDetail : null;
+  if (!assigned || assigned.length === 0) return list;
+
+  const allowedIds = new Set(
+    assigned
+      .map((s) => s?.subject_id)
+      .filter((id) => id !== null && id !== undefined)
+      .map((id) => String(id))
+  );
+  const allowedNames = new Set(
+    assigned
+      .map((s) => String(s?.subject_name || "").trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  return list.filter((item) => {
+    if (item?.subject_id != null && allowedIds.has(String(item.subject_id))) {
+      return true;
+    }
+    const name = String(item?.subject_name || "").trim().toLowerCase();
+    return Boolean(name && allowedNames.has(name));
+  });
+}
