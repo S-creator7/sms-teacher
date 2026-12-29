@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { getTeacherClassrooms } from "../Utility/attendanceApi";
 import {
+  filterAssignedSubjects,
   getSubjectsApi,
   getModulesApi,
   createModuleApi,
   createTopicApi,
 } from "../Utility/curriculumApi";
+import { UserContext } from "../components/Provider";
 import toast from "react-hot-toast";
 
 export default function CurriculumManage() {
+  const { profile } = useContext(UserContext) || {};
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -21,6 +24,11 @@ export default function CurriculumManage() {
   const [modules, setModules] = useState([]);
   const [moduleForm, setModuleForm] = useState({ title: "", description: "", periods: "" });
   const [topicForm, setTopicForm] = useState({ module_id: "", title: "", description: "" });
+
+  const visibleSubjects = useMemo(
+    () => filterAssignedSubjects(subjects, profile),
+    [subjects, profile]
+  );
 
   // load classrooms
   useEffect(() => {
@@ -159,7 +167,7 @@ export default function CurriculumManage() {
               disabled={!classrooms.length}
             >
               <option value="">Select Subject</option>
-              {subjects.map(s => (
+              {visibleSubjects.map(s => (
                 <option key={s.subject_id} value={s.subject_id}>{s.subject_name}</option>
               ))}
             </select>
